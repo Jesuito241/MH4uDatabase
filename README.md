@@ -4,7 +4,7 @@ Database de Monster hunter 4 Ultimate para moviles es para principiantes y esper
 
 <div align="center">
 
-<img src="docs/images/mh4u-database.png" width="100%" alt="MH4U Database">
+<img src="docs/MH4U_DATABASE_orange.png" width="100%" alt="MH4U Database">
 
 </div>
 
