@@ -58,9 +58,9 @@ Debilidad elementales y tablas de daño, objetos útiles, efectos ocasionados al
 ‎
 ‎Gracias a:
 ‎
-‎[Kiranico](https://kiranico.com/es/mh4u/) ·
+‎[Kiranico](https://kiranico.com/es/mh4u/)
 
-‎[Original MH4U Database](https://github.com/kamegami13/MonsterHunter4UDatabase) ·
+‎[Original MH4U Database](https://github.com/kamegami13/MonsterHunter4UDatabase) 
 ‎
 [Gathering Hall Studios](https://github.com/gatheringhallstudios) ·
 ‎
