@@ -6,7 +6,7 @@ Database de Monster hunter 4 Ultimate para principiantes y esperimentados que ne
 
 Debilidad elementales y tablas de daño, objetos útiles, efectos ocasionados al jugador, probabilidad de soltar X objeto, habitad, mapas
 
-‎# Armas
+ # Armas
 ‎
 ‎Estadísticas, materiales de construcción, Rama de armas, filo, ect
 ‎
@@ -14,53 +14,58 @@ Debilidad elementales y tablas de daño, objetos útiles, efectos ocasionados al
 ‎
 ‎Estadisticas, slot disponibles, materiales de fabricación, habilidades, defensa y defensa elemental, ect
 ‎
-‎# Misiones
+# Misiones
 ‎
 ‎Información de recompensas y tarifas, monstruos encontrados en la mision, misiones clave y urgentes
 ‎
-‎# Objetos
+# Objetos
 ‎
 ‎Estadísticas, Usos, misiones donde se obtienen y montruos que los sueltan y ubicaciones a encontrar X objeto 
 ‎
-‎# Camaradas (Nuevo)
+# Camaradas (Nuevo)
 ‎
 ‎Estadísticas de armas felyne, componentes para hacerlas, armaduras felyne por rareza materiales de construcción y pestañas compactas 
 ‎
-‎# Combinaciones 
+# Combinaciones 
 ‎
 ‎Recetas de combinaciones y acceso rapido a sus ingredientes y formas de obtencion (como la sección de objetos)
 ‎
-‎# Mapas
+# Mapas
 ‎
 ‎Vistazo al mapa. Movimientos del montruos en X mapa especifico, materiales obtenidos en las zonas de recolección dependiendo el Rango
 ‎
-‎# Adornos
+# Adornos
 ‎
 ‎Estadísticas y slot ocupados, materiales de fabricación 
 ‎
-‎# Habilidades 
+# Habilidades 
 ‎
 ‎Que hace X habilidad, piezas de armaduras y adornos que otorgan esa habilidad o solo sus puntos 
 ‎
-‎# Constructor de Sets
+# Constructor de Sets
 ‎
 ‎Aquí armas tus set personalizados y planifica y ver qué materiales necesitas para listarlo mejor
 ‎
-‎# Lista de deseos
+# Lista de deseos
 ‎
 ‎Objetos que quieres 
 ‎
-‎# Calculadora de daño (Nuevo)
+# Calculadora de daño (Nuevo)
 ‎
 ‎Calcular daño real de el arma y agregando variables como habilidades de daño y afinidad y demás ect , comparar con otras armas
 ‎
-‎# Agradecimientos
+# Agradecimientos
 ‎
 ‎Gracias a:
 ‎
 ‎[Kiranico](https://kiranico.com/es/mh4u/) ·
+
 ‎[Original MH4U Database](https://github.com/kamegami13/MonsterHunter4UDatabase) ·
-‎[Gathering Hall Studios](https://github.com/gatheringhallstudios) ·
-‎[MH4U Wiki](https://monsterhunter.fandom.com/es/wiki/Monster_Hunter_4_Ultimate) ·
+‎
+[Gathering Hall Studios](https://github.com/gatheringhallstudios) ·
+‎
+[MH4U Wiki](https://monsterhunter.fandom.com/es/wiki/Monster_Hunter_4_Ultimate) 
+
 ‎[The Calculating Palico](https://github.com/mrmin123/the-calculating-palico) ·
+
 ‎[Effective Power Calculator](https://github.com/jordanranson/mh4u-effective-power-calc)
