@@ -1,158 +1,125 @@
-name: Build APK
+name: Build MH4U Database
 
 on:
   push:
-    branches: [ main, master ]
+    branches:
+      - main
+      - master
+    tags:
+      - '[0-9]*'
+      - 'v[0-9]*'
   workflow_dispatch:
 
 permissions:
-  contents: read
-
-concurrency:
-  group: build-${{ github.ref }}
-  cancel-in-progress: true
+  contents: write
 
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
 
-      # Busca primero un proyecto ya extraido; si no existe, busca dentro de ZIPs.
-      # Esto conserva el flujo anterior: raiz, subcarpeta o ZIP en la raiz.
-      - name: Locate project
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Extract project ZIP if necessary
         shell: bash
         run: |
-          set -euo pipefail
-          dir=""
+          if ! find . -name gradlew -type f -print -quit | grep -q .; then
+            ZIP_FILE=$(find . -maxdepth 2 -name "*.zip" -type f | head -n 1)
 
-          if [[ -f settings.gradle.kts || -f settings.gradle ]]; then
-            dir="."
-          else
-            while IFS= read -r f; do
-              candidate="$(dirname "$f")"
-              if [[ -f "$candidate/app/build.gradle.kts" || -f "$candidate/app/build.gradle" ]]; then
-                dir="$candidate"
-                break
-              fi
-            done < <(find . -maxdepth 6 \
-              \( -path './.git' -o -path './_project_zip' \) -prune -o \
-              \( -name settings.gradle.kts -o -name settings.gradle \) -type f -print | sort)
+            if [ -z "$ZIP_FILE" ]; then
+              echo "ERROR: No se encontró gradlew ni un ZIP del proyecto."
+              exit 1
+            fi
+
+            mkdir -p extracted-project
+            unzip -q "$ZIP_FILE" -d extracted-project
           fi
 
-          if [[ -z "$dir" ]]; then
-            mkdir -p _project_zip
-            while IFS= read -r zipfile; do
-              unzip_dir="_project_zip/$(basename "${zipfile%.zip}")"
-              mkdir -p "$unzip_dir"
-              if ! unzip -q "$zipfile" -d "$unzip_dir"; then
-                continue
-              fi
-              while IFS= read -r f; do
-                candidate="$(dirname "$f")"
-                if [[ -f "$candidate/app/build.gradle.kts" || -f "$candidate/app/build.gradle" ]]; then
-                  dir="$candidate"
-                  break 2
-                fi
-              done < <(find "$unzip_dir" -maxdepth 7 \
-                \( -name settings.gradle.kts -o -name settings.gradle \) -type f -print | sort)
-            done < <(find . -maxdepth 1 -type f -name '*.zip' \
-              ! -iname '*sqlite*' ! -iname '*firma*' ! -iname '*signing*' \
-              ! -path './_project_zip/*' | sort)
-          fi
+      - name: Locate Android project
+        id: project
+        shell: bash
+        run: |
+          GRADLEW=$(find . -type f -name gradlew -print -quit)
 
-          if [[ -z "$dir" ]]; then
-            echo '::error::No se encontro un proyecto Gradle con app/build.gradle(.kts).'
-            find . -maxdepth 3 -type f | head -n 100
+          if [ -z "$GRADLEW" ]; then
+            echo "ERROR: No se encontró gradlew."
             exit 1
           fi
 
-          echo "Proyecto Android encontrado en: $dir"
-          echo "PROJECT_DIR=$dir" >> "$GITHUB_ENV"
+          PROJECT_DIR=$(dirname "$GRADLEW")
+          PROJECT_DIR=$(realpath "$PROJECT_DIR")
 
-      - uses: actions/setup-java@v4
+          chmod +x "$PROJECT_DIR/gradlew"
+
+          echo "dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
+          echo "Proyecto encontrado: $PROJECT_DIR"
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '9.7.1'
-
-      # Diagnostico (no falla): AGP descarga automaticamente la plataforma 37.1 si falta.
-      - name: Show installed Android platforms
+      - name: Prepare signing keystore
         shell: bash
-        run: |
-          ls "${ANDROID_HOME:-/usr/local/lib/android/sdk}/platforms" || true
-
-      # Carga la misma clave privada en cada compilacion Release.
-      - name: Prepare permanent signing key
         env:
           KEYSTORE_BASE64: ${{ secrets.MH4U_KEYSTORE_BASE64 }}
-          STORE_PASSWORD: ${{ secrets.MH4U_STORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.MH4U_KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.MH4U_KEY_PASSWORD }}
-        shell: bash
         run: |
-          set -euo pipefail
-          if [[ -z "${KEYSTORE_BASE64:-}" || -z "${STORE_PASSWORD:-}" || -z "${KEY_ALIAS:-}" || -z "${KEY_PASSWORD:-}" ]]; then
-            echo '::error::Faltan secretos de firma. Configura MH4U_KEYSTORE_BASE64, MH4U_STORE_PASSWORD, MH4U_KEY_ALIAS y MH4U_KEY_PASSWORD. Consulta FIRMA_GITHUB.md.'
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "ERROR: Falta MH4U_KEYSTORE_BASE64."
             exit 1
           fi
-          KEYSTORE_PATH="$RUNNER_TEMP/mh4u-release-key.jks"
-          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
-          keytool -list -keystore "$KEYSTORE_PATH" -storepass "$STORE_PASSWORD" -alias "$KEY_ALIAS" >/dev/null
-          {
-            echo "SIGNING_STORE_FILE=$KEYSTORE_PATH"
-            echo "SIGNING_STORE_PASSWORD=$STORE_PASSWORD"
-            echo "SIGNING_KEY_ALIAS=$KEY_ALIAS"
-            echo "SIGNING_KEY_PASSWORD=$KEY_PASSWORD"
-          } >> "$GITHUB_ENV"
 
-      - name: Build signed Release APK
-        working-directory: ${{ env.PROJECT_DIR }}
-        run: gradle assembleRelease --no-daemon --stacktrace
+          echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/mh4u-release.jks"
 
-      - name: Build Debug APK (testing only)
-        working-directory: ${{ env.PROJECT_DIR }}
-        run: gradle assembleDebug --no-daemon --stacktrace
+      - name: Build Release APK
+        working-directory: ${{ steps.project.outputs.dir }}
+        env:
+          MH4U_STORE_PASSWORD: ${{ secrets.MH4U_STORE_PASSWORD }}
+          MH4U_KEY_ALIAS: ${{ secrets.MH4U_KEY_ALIAS }}
+          MH4U_KEY_PASSWORD: ${{ secrets.MH4U_KEY_PASSWORD }}
+          MH4U_KEYSTORE_PATH: ${{ runner.temp }}/mh4u-release.jks
+        run: |
+          ./gradlew --no-daemon clean assembleRelease
 
-      - name: Show APK signature fingerprint and versionCode
-        working-directory: ${{ env.PROJECT_DIR }}
+      - name: Locate APK
+        id: apk
+        working-directory: ${{ steps.project.outputs.dir }}
         shell: bash
         run: |
-          set -uo pipefail
-          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
-          BT="$(ls -d "$SDK"/build-tools/* 2>/dev/null | sort -V | tail -n 1)"
-          {
-            echo "### Firma y versión de las APK"
-            echo "Si el SHA-256 no coincide con el de la app instalada, Android no permite actualizar encima."
-            if [[ -x "$BT/apksigner" ]]; then
-              for apk in app/build/outputs/apk/release/*.apk app/build/outputs/apk/debug/*.apk; do
-                [[ -f "$apk" ]] || continue
-                echo ""
-                echo "**$(basename "$apk")**"
-                "$BT/apksigner" verify --print-certs "$apk" 2>&1 | grep -i "SHA-256 digest" || echo "sin firma verificable"
-                "$BT/aapt2" dump badging "$apk" 2>/dev/null | grep -o "package: name='[^']*' versionCode='[0-9]*'" || true
-              done
-            else
-              echo "apksigner no encontrado en este runner."
-            fi
-          } >> "$GITHUB_STEP_SUMMARY"
+          APK=$(find . -path "*/build/outputs/apk/release/*.apk" \
+            ! -name "*unsigned*" -type f | head -n 1)
 
-      - name: Upload signed Release APK
+          if [ -z "$APK" ]; then
+            echo "ERROR: No se encontró la APK Release."
+            exit 1
+          fi
+
+          echo "path=$APK" >> "$GITHUB_OUTPUT"
+          echo "APK encontrada: $APK"
+
+      - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: MH4U-Database-release
-          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/release/*.apk
+          name: MH4U-Database-Release
+          path: ${{ steps.project.outputs.dir }}/${{ steps.apk.outputs.path }}
           if-no-files-found: error
-          retention-days: 30
 
-      - name: Upload Debug APK (testing; same signing key as Release)
-        uses: actions/upload-artifact@v4
-        with:
-          name: MH4U-Database-debug
-          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/*.apk
-          if-no-files-found: error
-          retention-days: 30
+      - name: Create draft GitHub Release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          APK_PATH: ${{ steps.project.outputs.dir }}/${{ steps.apk.outputs.path }}
+          TAG_NAME: ${{ github.ref_name }}
+        shell: bash
+        run: |
+          if gh release view "$TAG_NAME" >/dev/null 2>&1; then
+            gh release upload "$TAG_NAME" "$APK_PATH" --clobber
+          else
+            gh release create "$TAG_NAME" "$APK_PATH" \
+              --title "MH4U Database $TAG_NAME" \
+              --notes "Nueva versión de MH4U Database." \
+              --draft
+          fi
+          
