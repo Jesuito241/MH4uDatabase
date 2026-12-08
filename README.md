@@ -66,10 +66,13 @@ Debilidad elementales y tablas de daño, objetos útiles, efectos ocasionados al
 ‎
 •‎[Kiranico](https://kiranico.com/es/mh4u/)
 
+
 •‎[Original MH4U Database](https://github.com/kamegami13/MonsterHunter4UDatabase) 
 ‎
+
 •[Gathering Hall Studios](https://github.com/gatheringhallstudios)
 ‎
+
 •[MH4U Wiki](https://monsterhunter.fandom.com/es/wiki/Monster_Hunter_4_Ultimate) 
 
 •‎[The Calculating Palico](https://github.com/mrmin123/the-calculating-palico)
