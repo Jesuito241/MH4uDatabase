@@ -1,6 +1,6 @@
 # MH4uDatabase
 
-Database de Monster hunter 4 Ultimate actulizada y actual para moviles es para principiantes y esperimentados que necesita información a la hora de caza incluyen
+Database de Monster hunter 4 Ultimate actualizada y actual para móviles es para principiantes y experimentados que necesiten información a la hora de caza incluyen
 
 <div align="center">
 
@@ -10,7 +10,7 @@ Database de Monster hunter 4 Ultimate actulizada y actual para moviles es para p
 
 # Monstruos 
 
-Debilidad elementales y tablas de daño, objetos útiles, efectos ocasionados al jugador, probabilidad de soltar X objeto, habitad, mapas
+Debilidad elementales y tablas de daño, objetos útiles, efectos ocasionados al jugador, probabilidad de soltar X objeto, hábitat, mapas
 
  # Armas
 ‎
@@ -18,7 +18,7 @@ Debilidad elementales y tablas de daño, objetos útiles, efectos ocasionados al
 ‎
 ‎# Sets de armaduras
 ‎
-‎Estadisticas, slot disponibles, materiales de fabricación, habilidades, defensa y defensa elemental, ect
+‎Estadisticas, slot disponibles, materiales de fabricación, habilidades, defensa y defensa elemental, etc
 ‎
 # Misiones
 ‎
@@ -58,7 +58,7 @@ Debilidad elementales y tablas de daño, objetos útiles, efectos ocasionados al
 ‎
 # Calculadora de daño (Nuevo)
 ‎
-‎Calcular daño real de el arma y agregando variables como habilidades de daño y afinidad y demás ect , comparar con otras armas
+‎Calcular daño real de el arma y agregando variables como habilidades de daño y afinidad y demás etc, comparar con otras armas
 ‎
 # Agradecimientos
 ‎
