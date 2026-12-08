@@ -1,6 +1,6 @@
 # MH4uDatabase
 
-Database de Monster hunter 4 Ultimate para moviles es para principiantes y esperimentados que necesita información a la hora de caza incluyen
+Database de Monster hunter 4 Ultimate actulizada y actual para moviles es para principiantes y esperimentados que necesita información a la hora de caza incluyen
 
 <div align="center">
 
@@ -64,14 +64,14 @@ Debilidad elementales y tablas de daño, objetos útiles, efectos ocasionados al
 ‎
 ‎Gracias a:
 ‎
-‎[Kiranico](https://kiranico.com/es/mh4u/)
+•‎[Kiranico](https://kiranico.com/es/mh4u/)
 
-‎[Original MH4U Database](https://github.com/kamegami13/MonsterHunter4UDatabase) 
+•‎[Original MH4U Database](https://github.com/kamegami13/MonsterHunter4UDatabase) 
 ‎
-[Gathering Hall Studios](https://github.com/gatheringhallstudios) ·
+•[Gathering Hall Studios](https://github.com/gatheringhallstudios)
 ‎
-[MH4U Wiki](https://monsterhunter.fandom.com/es/wiki/Monster_Hunter_4_Ultimate) 
+•[MH4U Wiki](https://monsterhunter.fandom.com/es/wiki/Monster_Hunter_4_Ultimate) 
 
-‎[The Calculating Palico](https://github.com/mrmin123/the-calculating-palico) ·
+•‎[The Calculating Palico](https://github.com/mrmin123/the-calculating-palico)
 
-‎[Effective Power Calculator](https://github.com/jordanranson/mh4u-effective-power-calc)
+•‎[Effective Power Calculator](https://github.com/jordanranson/mh4u-effective-power-calc)
