@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "tag": "1.5.5",
+  "version": "1.5.5",
+  "title": "MH4uDatabase ",
+  "notes": "# Nuevos agregados \r\n• **Reliquias**\r\n\r\n• **Intercambios con el abuelo verdurita**\r\n\r\n• **Raw visible en sección de armas y set personalizados y armas personalizadas (para las reliquias)**\r\n## Arreglos visuales \r\n• **Ajuste visuales a la calculadora**\r\n ## Fixes\r\n• **Información de fatalis agregado completamente**",
+  "published_at": "2026-12-09T07:04:47Z",
+  "apk_name": "MH4uDatabase.1.5.5.apk",
+  "apk_url": "https://github.com/Jesuito241/MH4uDatabase/releases/download/1.5.5/MH4uDatabase.1.5.5.apk",
+  "apk_size": 15965891,
+  "apk_sha256": "0dd83195bdc304db8fb23e3d15cc0ce352c4fd8ab694c936f92e541c02e92b66"
+}
