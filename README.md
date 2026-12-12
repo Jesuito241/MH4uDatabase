@@ -2,6 +2,8 @@
 
 Database de Monster hunter 4 Ultimate actualizada y actual para móviles es para principiantes y experimentados que necesiten información a la hora de caza incluyen
 
+The updated and current Monster Hunter 4 Ultimate database for mobile devices is for beginners and experienced players who need information while hunting.
+
 <div align="center">
 
 <img src="docs/MH4U_DATABASE_orange.png" width="100%" alt="MH4U Database">
