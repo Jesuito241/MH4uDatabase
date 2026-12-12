@@ -1,12 +1,12 @@
 {
   "schema_version": 1,
-  "tag": "1.6",
-  "version": "1.6",
-  "title": "MH4uDatabase 1.6",
-  "notes": "# Actualización grande\r\n## Nuevas implemetaciones\r\n• **Hitzones de los monstruos bajo las tablas de daños**\r\n\r\n• **Intercambios de wyporium**\r\n\r\n• **Implementación de inglés en la sección de lenguaje**\r\n\r\n• **Ajustes en las reliquias**\r\n\r\n• **La posibilidad de ver solo las formas finales de las armas en la sección de armas**\r\n\r\n• **Nueva sección en misiónes**\r\n\r\n## Cosas a corregir \r\n• **Se debe verificar la defensa de las armaduras y al parecer hay cosas que debería corregir para la 1.6.1**\r\n\r\n• **Cosas mínimas**\r\n\r\n# Major Update\r\n## New Implementations\r\n• **Monster Hitzones below damage tables**\r\n\r\n• **Wyporium Exchanges**\r\n\r\n• **English Implementation in the Language Section**\r\n\r\n• **Adjustments to Relics**\r\n\r\n• **The option to view only the final weapon forms in the weapons section**\r\n\r\n• **New section in missions**\r\n\r\n## Things to Fix\r\n• **The armor's defense should be checked, and there appear to be some things that should be corrected for version 1.6.1**\r\n\r\n• **Minor Things**\r\n\r\n",
-  "published_at": "2026-12-12T01:26:20Z",
-  "apk_name": "MH4uDatabase.1.6.apk",
-  "apk_url": "https://github.com/Jesuito241/MH4uDatabase/releases/download/1.6/MH4uDatabase.1.6.apk",
-  "apk_size": 19511876,
-  "apk_sha256": "fceaffa18ab420de34aba03f3c4791e3d5eb7b7e7a04da9a428f2359de5400cb"
+  "tag": "1.6.1",
+  "version": "1.6.1",
+  "title": "MH4uDatabase ",
+  "notes": "# Nuevos agregados\r\n• **Filtros para las armas de melee y artillero**\r\n\r\n• **Constructor de set automático**\r\n\r\n• **Accesos más rápidos a información de misiones en la sección de monstruos y en armadura acceso rápido a la información de la habilidades**",
+  "published_at": "2026-12-12T16:20:15Z",
+  "apk_name": "MH4uDatabase.1.6.1.apk",
+  "apk_url": "https://github.com/Jesuito241/MH4uDatabase/releases/download/1.6.1/MH4uDatabase.1.6.1.apk",
+  "apk_size": 19572100,
+  "apk_sha256": "a67c3a0a4960d22d7af2438a329956d6ebc3565294d1627967b3d03bdc07f3fc"
 }
