@@ -1,7 +1,5 @@
 # MH4uDatabase
 
-Database de Monster hunter 4 Ultimate actualizada y actual para móviles es para principiantes y experimentados que necesiten información a la hora de caza incluyen
-
 The updated and current Monster Hunter 4 Ultimate database for mobile devices is for beginners and experienced players who need information while hunting.
 
 <div align="center">
@@ -10,61 +8,75 @@ The updated and current Monster Hunter 4 Ultimate database for mobile devices is
 
 </div>
 
-## Monstruos 
+‎
+## Monsters
 
-Debilidad elementales y tablas de daño, objetos útiles, efectos ocasionados al jugador, probabilidad de soltar X objeto, hábitat, mapas
+Elemental weaknesses and damage tables, useful items, effects caused to the player, chance of dropping X item, habitat, maps and a map of its weak points
 
-## Armas
+## Weapons
 ‎
-‎Estadísticas, materiales de construcción, Rama de armas, filo, ect
+‎Statistics, construction materials, Weapon Branch, edge, ect
+
+## Armor Sets
 ‎
-‎## Sets de armaduras
+‎Statistics, available slots, crafting materials, skills, defense and elemental defense, etc.
 ‎
-‎Estadisticas, slot disponibles, materiales de fabricación, habilidades, defensa y defensa elemental, etc
+## Missions
 ‎
-## Misiones
+‎Reward and fee information, monsters encountered in the quest, key and urgent quests
 ‎
-‎Información de recompensas y tarifas, monstruos encontrados en la mision, misiones clave y urgentes
+## Objects
 ‎
-## Objetos
+‎Statistics, Uses, missions where they are obtained and monsters that drop them and locations to find X object
 ‎
-‎Estadísticas, Usos, misiones donde se obtienen y montruos que los sueltan y ubicaciones a encontrar X objeto 
+## Comrades (New)
 ‎
-## Camaradas (Nuevo)
+‎Felyne weapon statistics, components to make them, Felyne armor by rarity, building materials and compact tabs
 ‎
-‎Estadísticas de armas felyne, componentes para hacerlas, armaduras felyne por rareza materiales de construcción y pestañas compactas 
+## Combinations
 ‎
-## Combinaciones 
+‎Combination recipes and quick access to their ingredients and ways to obtain them (such as the items section)
 ‎
-‎Recetas de combinaciones y acceso rapido a sus ingredientes y formas de obtencion (como la sección de objetos)
+## Maps
 ‎
-## Mapas
+‎Look at the map. Monster movements in X specific map, materials obtained in the collection areas depending on the Rank
 ‎
-‎Vistazo al mapa. Movimientos del montruos en X mapa especifico, materiales obtenidos en las zonas de recolección dependiendo el Rango
+## Ornaments
 ‎
-## Adornos
+‎Statistics and occupied slots, manufacturing materials
 ‎
-‎Estadísticas y slot ocupados, materiales de fabricación 
+## Skills
 ‎
-## Habilidades 
+‎What does X skill do, pieces of armor and ornaments that grant that skill or just its points
 ‎
-‎Que hace X habilidad, piezas de armaduras y adornos que otorgan esa habilidad o solo sus puntos 
+## Set Builder
 ‎
-## Constructor de Sets
+‎Here you can build your personalized sets and plan and see what materials you need to list it better
 ‎
-‎Aquí armas tus set personalizados y planifica y ver qué materiales necesitas para listarlo mejor
+## Wishlist
 ‎
-## Lista de deseos
+‎Objects you want
 ‎
-‎Objetos que quieres 
+## Damage Calculator (New)
 ‎
-## Calculadora de daño (Nuevo)
+‎Calculate real damage of the weapon and adding variables such as damage and affinity skills and so on, compare with other weapons
 ‎
-‎Calcular daño real de el arma y agregando variables como habilidades de daño y afinidad y demás etc, comparar con otras armas
-‎
-## Agradecimientos
-‎
-‎Gracias a:
+## Automatic set builder (New)
+
+It helps create a set that suits the skills you're looking for and optimize your hunts.
+
+## Exchanges
+
+Grandpa Vedurita and Wyporium's Exchange List 
+
+## Relics (New)
+
+Useful information for obtaining some relics 
+
+##
+##Acknowledgments
+‎‎
+‎Thanks to:
 ‎
 •‎[Kiranico](https://kiranico.com/es/mh4u/)
 
