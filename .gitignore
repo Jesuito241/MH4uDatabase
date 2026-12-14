@@ -1,0 +1,9 @@
+.gradle/
+build/
+local.properties
+*.iml
+.idea/
+
+# Claves privadas de firma Android (nunca subir al repositorio)
+*.jks
+*.keystore

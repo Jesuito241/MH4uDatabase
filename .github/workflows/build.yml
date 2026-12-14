@@ -1,19 +1,21 @@
-
-name: Build MH4U Database
+name: Build APK
 
 on:
   push:
-    branches: [main, master]
+    branches: [ main, master ]
     paths-ignore:
       - 'update/**'
       - 'docs/**'
-    tags:
-      - '[0-9]*'
-      - 'v[0-9]*'
+    tags: [ '[0-9]*', 'v[0-9]*' ]
   workflow_dispatch:
+    inputs:
+      version:
+        description: 'Versión a publicar (ej. 1.5.6). Si la dejas vacía solo compila, sin publicar Release.'
+        required: false
+        default: ''
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: build-${{ github.ref }}
@@ -23,74 +25,44 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 35
-
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
+      - uses: actions/checkout@v4
       - name: Locate Android project
         shell: bash
         run: |
           set -euo pipefail
-
           dir=""
-
-          if [[ -f settings.gradle.kts || -f settings.gradle ]]; then
-            dir="."
-          fi
-
+          if [[ -f settings.gradle.kts || -f settings.gradle ]]; then dir="."; fi
           if [[ -z "$dir" ]]; then
             mkdir -p _project_zip
-
-            mapfile -t zipfiles < <(
-              find . -maxdepth 1 -type f -name '*.zip' \
-              ! -iname '*sqlite*' \
-              ! -iname '*patch*' \
-              ! -iname '*firma*' \
-              ! -iname '*signing*' | sort
-            )
-
+            if [[ -f ./MH4UDatabase-nuevo.zip ]]; then
+              zipfiles=(./MH4UDatabase-nuevo.zip)
+            else
+              mapfile -t zipfiles < <(find . -maxdepth 1 -type f -name '*.zip' \
+                ! -iname '*sqlite*' ! -iname '*patch*' ! -iname '*firma*' ! -iname '*signing*' | sort)
+            fi
             for z in "${zipfiles[@]}"; do
               dest="_project_zip/$(basename "${z%.zip}")"
               mkdir -p "$dest"
               unzip -q "$z" -d "$dest"
-
-              found="$(find "$dest" -maxdepth 7 -type f \
-                \( -name settings.gradle.kts -o -name settings.gradle \) \
-                -print -quit)"
-
+              found="$(find "$dest" -maxdepth 7 -type f \( -name settings.gradle.kts -o -name settings.gradle \) -print -quit)"
               if [[ -n "$found" ]]; then
                 candidate="$(dirname "$found")"
-
-                if [[ -f "$candidate/app/build.gradle.kts" || \
-                      -f "$candidate/app/build.gradle" ]]; then
-                  dir="$candidate"
-                  break
-                fi
+                if [[ -f "$candidate/app/build.gradle.kts" || -f "$candidate/app/build.gradle" ]]; then dir="$candidate"; break; fi
               fi
             done
           fi
-
-          [[ -n "$dir" ]] || {
-            echo "::error::No se encontró el proyecto Android."
-            exit 1
-          }
-
+          [[ -n "$dir" ]] || { echo '::error::No se encontró el proyecto Android dentro del repositorio.'; exit 1; }
           echo "PROJECT_DIR=$dir" >> "$GITHUB_ENV"
           echo "Proyecto encontrado: $dir"
-
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
+      - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
-
-      - name: Install Gradle
-        uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '9.7.1'
-
-      - name: Prepare signing key
+      - name: Prepare permanent signing key
         env:
           KEYSTORE_BASE64: ${{ secrets.MH4U_KEYSTORE_BASE64 }}
           STORE_PASSWORD: ${{ secrets.MH4U_STORE_PASSWORD }}
@@ -99,57 +71,66 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-
-          for v in KEYSTORE_BASE64 STORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
-            [[ -n "${!v:-}" ]] || {
-              echo "::error::Falta el secreto $v."
-              exit 1
-            }
-          done
-
+          for v in KEYSTORE_BASE64 STORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do [[ -n "${!v:-}" ]] || { echo "::error::Falta el secreto $v (revisa FIRMA_GITHUB.md)."; exit 1; }; done
           ks="$RUNNER_TEMP/mh4u-release-key.jks"
-
           printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$ks"
-
-          keytool -list \
-            -keystore "$ks" \
-            -storepass "$STORE_PASSWORD" \
-            -alias "$KEY_ALIAS" >/dev/null
-
-          {
-            echo "SIGNING_STORE_FILE=$ks"
-            echo "SIGNING_STORE_PASSWORD=$STORE_PASSWORD"
-            echo "SIGNING_KEY_ALIAS=$KEY_ALIAS"
-            echo "SIGNING_KEY_PASSWORD=$KEY_PASSWORD"
-          } >> "$GITHUB_ENV"
-
-      - name: Set version name from tag
-        if: startsWith(github.ref, 'refs/tags/')
+          keytool -list -keystore "$ks" -storepass "$STORE_PASSWORD" -alias "$KEY_ALIAS" >/dev/null
+          { echo "SIGNING_STORE_FILE=$ks"; echo "SIGNING_STORE_PASSWORD=$STORE_PASSWORD"; echo "SIGNING_KEY_ALIAS=$KEY_ALIAS"; echo "SIGNING_KEY_PASSWORD=$KEY_PASSWORD"; } >> "$GITHUB_ENV"
+      - name: Set version name from tag or manual input
         shell: bash
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
         run: |
-          echo "APP_VERSION_NAME=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
-
-      - name: Build Release APK
+          set -euo pipefail
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            v="${GITHUB_REF_NAME#v}"
+          elif [[ -n "${INPUT_VERSION:-}" ]]; then
+            v="${INPUT_VERSION#v}"
+            [[ "$v" =~ ^[0-9]+(\.[0-9]+)*([-.][A-Za-z0-9.]+)?$ ]] || { echo "::error::Versión no válida: $v"; exit 1; }
+          else
+            exit 0
+          fi
+          echo "APP_VERSION_NAME=$v" >> "$GITHUB_ENV"
+      - name: Build signed Release APK
         working-directory: ${{ env.PROJECT_DIR }}
-        run: |
-          gradle assembleRelease --no-daemon --stacktrace
-
+        run: gradle assembleRelease --no-daemon --stacktrace
       - name: Build Debug APK
         working-directory: ${{ env.PROJECT_DIR }}
-        run: |
-          gradle assembleDebug --no-daemon --stacktrace
-
-      - name: Upload Release APK
+        run: gradle assembleDebug --no-daemon --stacktrace
+      - name: Upload Release artifact
         uses: actions/upload-artifact@v4
         with:
           name: MH4U-Database-release
           path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/release/*.apk
           if-no-files-found: error
-
-      - name: Upload Debug APK
+      - name: Upload Debug artifact
         uses: actions/upload-artifact@v4
         with:
           name: MH4U-Database-debug
           path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
-          
+      - name: Publish Release with signed APK
+        if: startsWith(github.ref, 'refs/tags/') || inputs.version != ''
+        working-directory: ${{ env.PROJECT_DIR }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_VERSION: ${{ inputs.version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then tag="$GITHUB_REF_NAME"; else tag="${INPUT_VERSION#v}"; fi
+          ver="${tag#v}"
+          apk="$(find app/build/outputs/apk/release -maxdepth 1 -name '*.apk' -print -quit)"
+          [[ -n "$apk" ]] || { echo '::error::No se generó APK Release.'; exit 1; }
+          asset="MH4U-Database-${ver}-release.apk"
+          cp "$apk" "$asset"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$tag" "$asset" --clobber --repo "$GITHUB_REPOSITORY"
+            # Si existía como borrador, se publica: /releases/latest ignora los borradores.
+            gh release edit "$tag" --draft=false --latest --repo "$GITHUB_REPOSITORY"
+          else
+            notes="$(mktemp)"
+            awk -v v="$ver" '$0 ~ "^## "v"( |$)" {f=1; next} /^## / {f=0} f' CHANGELOG.md > "$notes" || true
+            [[ -s "$notes" ]] || echo "Versión $ver" > "$notes"
+            gh release create "$tag" "$asset" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "$ver" --notes-file "$notes" --latest
+          fi
