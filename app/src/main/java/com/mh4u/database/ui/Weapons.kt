@@ -2,6 +2,7 @@ package com.mh4u.database.ui
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -50,6 +51,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mh4u.database.data.Db
+import com.mh4u.database.data.HornMelody
 import com.mh4u.database.data.Ref
 import com.mh4u.database.data.Repo2
 import com.mh4u.database.data.Weapon
@@ -195,7 +197,12 @@ class WRow(
     val gunSpecial: List<GunShot> = emptyList(),
     /** Línea pequeña bajo el ataque cuando hay un filtro de ballesta activo (p. ej. «Fuego · 3 disparos · Corto»). */
     val note: String = "",
+    /** Datos clave del tipo de arma (notas, vial, disparo, arco y revestimientos, recarga…), sin entrar a la ficha. */
+    val prev: WPrev? = null,
 )
+
+/** Vista previa en la fila: [notes] = notas de cornamusa, [text] = línea de texto, [coats] = iconos de revestimiento del arco. */
+class WPrev(val notes: String, val text: String, val coats: List<String>)
 
 /** Una munición de ballesta: [base] = "Normal", "Pierce", "Flaming"…; [level] = "1".."3" o ""; [speed] 0 (corto) a 3 (muy largo). */
 class GunShot(val base: String, val level: String, val count: Int, val speed: Int)
@@ -240,6 +247,7 @@ private fun buildRow(
     element: String, elemAtk: String, element2: String, elem2Atk: String,
     awaken: String, awakenAtk: String, defense: String, craft: Boolean, indentDp: Int,
     ammo: String = "", special: String = "",
+    x1: String = "", x2: String = "", x3: String = "",
 ): WRow {
     val chips = ArrayList<EChip>(3)
     if (element.isNotBlank()) chips.add(EChip(elemIcon(element), elemAtk, false))
@@ -268,6 +276,7 @@ private fun buildRow(
         awakens = awakens,
         gunAmmo = parseGunShots(ammo, false),
         gunSpecial = parseGunShots(special, true),
+        prev = previewOf(wtype, x1, x2, x3),
     )
 }
 
@@ -275,6 +284,7 @@ private fun buildRow(
 private fun buildRow(w: Weapon, indentDp: Int): WRow = buildRow(
     w.ref, w.wtype, w.parent, w.slots, w.affinity, w.sharp, w.attack,
     w.element, w.elemAtk, w.element2, w.elem2Atk, w.awaken, w.awakenAtk, w.defense, w.craft, indentDp,
+    x1 = w.previewX(1), x2 = w.previewX(2), x3 = w.previewX(3),
 )
 
 /** Fila a partir de la entrada reducida de la lista del árbol: mismos valores que con [Weapon]. */
@@ -282,8 +292,53 @@ private fun buildRow(e: WeaponListEntry, wtype: String, flat: Boolean = false): 
     e.ref, wtype, e.parent, e.slots, e.affinity, e.sharp, e.attack,
     e.element, e.elemAtk, e.element2, e.elem2Atk, e.awaken, e.awakenAtk, e.defense, e.craft,
     if (flat) 0 else e.depth.coerceIn(0, 12) * 10,
-    e.ammo, e.special,
+    e.ammo, e.special, e.x1, e.x2, e.x3,
 )
+
+/** Mismos datos que trae la lista (x1..x3) pero a partir del modelo completo de la ficha / familia. */
+private fun Weapon.previewX(n: Int): String = when (wtype) {
+    "Hunting Horn" -> if (n == 1) ex("horn_notes") else ""
+    "Switch Axe", "Charge Blade" -> if (n == 1) ex("phial") else ""
+    "Gunlance" -> if (n == 1) ex("shelling_type") else ""
+    "Bow" -> when (n) { 1 -> ex("recoil"); 2 -> ex("coatings"); else -> "" }
+    "Light Bowgun" -> when (n) { 1 -> ex("reload_speed"); 2 -> ex("recoil"); else -> ex("deviation") }
+    "Heavy Bowgun" -> when (n) { 1 -> ex("reload_speed"); 2 -> ex("recoil"); else -> "" }
+    else -> ""
+}
+
+/** Icono de frasco de cada revestimiento del arco. */
+private fun coatingIcon(t: String) = when (t) {
+    "Power" -> "mh4u_item_bottle_red"
+    "Poison" -> "mh4u_item_bottle_purple"
+    "Para" -> "mh4u_item_bottle_yellow"
+    "Sleep" -> "mh4u_item_bottle_blue"
+    "C. Range" -> "mh4u_item_bottle_white"
+    "Paint" -> "mh4u_item_bottle_pink"
+    "Exhaust" -> "mh4u_item_bottle_orange"
+    "Blast" -> "mh4u_item_bottle_slime"
+    else -> "mh4u_item_bottle_empty"
+}
+
+/** Qué se enseña bajo cada arma en la lista, según el tipo. null = nada (el resto de tipos no tiene datos propios). */
+private fun previewOf(wtype: String, x1: String, x2: String, x3: String): WPrev? = when (wtype) {
+    "Hunting Horn" -> if (x1.isBlank()) null else WPrev(x1, "", emptyList())
+    "Switch Axe", "Charge Blade" ->
+        if (x1.isBlank()) null else WPrev("", tr("Vial: ", "Phial: ") + phialName(x1), emptyList())
+    "Gunlance" ->
+        if (x1.isBlank()) null else WPrev("", tr("Disparo: ", "Shelling: ") + shellingName(x1), emptyList())
+    "Bow" -> {
+        val coats = x2.split("|").filter { t -> t.isNotBlank() && t != "-" }.map { t -> coatingIcon(t.trim()) }
+        if (x1.isBlank() && coats.isEmpty()) null else WPrev("", if (x1.isBlank()) "" else tr("Arco: ", "Arc: ") + arcName(x1), coats)
+    }
+    "Light Bowgun", "Heavy Bowgun" -> {
+        val parts = ArrayList<String>(3)
+        if (x1.isNotBlank()) parts.add(tr("Recarga: ", "Reload: ") + reloadName(x1))
+        if (x2.isNotBlank()) parts.add(tr("Retroceso: ", "Recoil: ") + recoilName(x2))
+        if (x3.isNotBlank()) parts.add(tr("Desv.: ", "Dev.: ") + deviationName(x3))
+        if (parts.isEmpty()) null else WPrev("", parts.joinToString("  ·  "), emptyList())
+    }
+    else -> null
+}
 
 /** Lista completa del árbol de un tipo y, aparte, solo sus formas finales (armas sin mejoras posteriores). */
 private class WTree(val all: List<WRow>, val finals: List<WRow>)
@@ -361,6 +416,22 @@ private fun WeaponRow(r: WRow, level: String?, highlight: Boolean, onClick: (Lon
             if (r.note.isNotEmpty()) {
                 Text(r.note, style = MaterialTheme.typography.bodySmall, color = cs.primary)
             }
+            val pv = r.prev
+            if (pv != null) {
+                if (pv.notes.isNotEmpty()) {
+                    Row(Modifier.padding(top = 3.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        pv.notes.forEach { ch -> NoteDot(ch, 13.dp) }
+                    }
+                }
+                if (pv.text.isNotEmpty()) {
+                    Text(pv.text, Modifier.padding(top = 1.dp), style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                }
+                if (pv.coats.isNotEmpty()) {
+                    Row(Modifier.padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                        pv.coats.forEach { ic -> DbIcon(ic, size = 16.dp) }
+                    }
+                }
+            }
         }
         Column(Modifier.padding(horizontal = 12.dp), horizontalAlignment = Alignment.End) {
             if (r.sharp != null) SharpBars(r.sharp, Modifier.width(100.dp).height(14.dp))
@@ -396,7 +467,7 @@ fun WeaponTreeScreen(typeIndex: Int, onBack: () -> Unit, onOpen: (Long) -> Unit)
     val t = wTypes[typeIndex.coerceIn(0, wTypes.lastIndex)]
     Page(tr(t.second, t.first), false, onBack) {
         // Las filas se arman en el hilo de la consulta (no en el de dibujo) y se guardan en caché.
-        val tree = rememberCached("Weapons3", t.first) {
+        val tree = rememberCached("Weapons4", t.first) {
             val entries = Repo2.weaponListOfType(t.first)
             WTree(
                 all = entries.map { e -> buildRow(e, t.first) },
@@ -550,7 +621,7 @@ private fun gunNoteRow(r: WRow, g: GunShot, special: Boolean, light: Boolean): W
 }
 
 private fun WRow.withNote(n: String) = WRow(
-    id, stripe, indent, title, craft, icon, iconTint, attack, chips, def, aff, slots, sharp, raw, elems, awakens, gunAmmo, gunSpecial, n,
+    id, stripe, indent, title, craft, icon, iconTint, attack, chips, def, aff, slots, sharp, raw, elems, awakens, gunAmmo, gunSpecial, n, prev,
 )
 
 /** Chips de ballesta: modo (disparo rápido / fuego en cuclillas o munición), tipo, nivel y orden. */
@@ -617,7 +688,7 @@ private val elementFilterKeys = listOf("Fire", "Water", "Thunder", "Ice", "Drago
 
 /** Misma fila sin sangría. */
 private fun WRow.flat(): WRow = if (indent == 0.dp) this else WRow(
-    id, stripe, 0.dp, title, craft, icon, iconTint, attack, chips, def, aff, slots, sharp, raw, elems, awakens, gunAmmo, gunSpecial, note,
+    id, stripe, 0.dp, title, craft, icon, iconTint, attack, chips, def, aff, slots, sharp, raw, elems, awakens, gunAmmo, gunSpecial, note, prev,
 )
 
 /** Chips de elemento/estado + orden (débil→fuerte) + incluir Despertar. */
@@ -670,6 +741,7 @@ fun WeaponDetailScreen(id: Long, onBack: () -> Unit, onItem: (Long) -> Unit, onW
     val b = rememberCached("WeaponBundle", id) { Repo2.weaponBundle(id) }
     val defs = if (b == null) emptyList<TabDef>() else buildList<TabDef> {
         add(TabDef(tr("Detalle", "Detail")) { WeaponInfo(b, onItem) })
+        if (b.melodies.isNotEmpty()) add(TabDef(tr("Melodías", "Melodies")) { HornMelodiesTab(b.melodies) })
         if (b.family.size > 1) add(TabDef(tr("Familia", "Family")) { WeaponFamilyTab(b, onWeapon) })
     }
     TabbedPage(b?.let { typeName(it.w.wtype) } ?: "", onBack, defs, actions = { AddToWishlistButton(id) })
@@ -779,7 +851,7 @@ private fun specialStats(w: Weapon): List<Pair<String, String>> = buildList<Pair
     when (w.wtype) {
         "Light Bowgun", "Heavy Bowgun" -> {
             add(tr("Recarga", "Reload") to reloadName(w.ex("reload_speed")))
-            add(tr("Cadencia", "Recoil") to recoilName(w.ex("recoil")))
+            add(tr("Retroceso", "Recoil") to recoilName(w.ex("recoil")))
             add(tr("Desviación", "Deviation") to deviationName(w.ex("deviation")))
         }
         "Bow" -> add(tr("Arco", "Arc") to arcName(w.ex("recoil")))
@@ -919,6 +991,54 @@ private val hornColors = mapOf(
     'Y' to Color(0xFFFFEB3B), 'C' to Color(0xFF26C6DA), 'G' to Color(0xFF43A047), 'O' to Color(0xFFFB8C00),
 )
 
+/** Nota de cornamusa: círculo de su color con borde fino (así la blanca se ve también en tema claro). */
+@Composable
+private fun NoteDot(ch: Char, size: Dp) {
+    Box(
+        Modifier.size(size).clip(CircleShape).background(hornColors[ch] ?: Color.Gray)
+            .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape),
+    )
+}
+
+// ---------- Melodías de la cornamusa ----------
+@Composable
+private fun HornMelodiesTab(list: List<HornMelody>) {
+    val cs = MaterialTheme.colorScheme
+    val line = cs.outlineVariant
+    LazyColumn(Modifier.fillMaxSize()) {
+        items(list, key = { m -> m.song + m.name }) { m ->
+            val dur = HornText.time(m.duration)
+            val ext = HornText.time(m.extension)
+            val e1 = HornText.effect(m.effect1)
+            val e2 = HornText.effect(m.effect2)
+            val title = HornText.name(m.name)
+            // El efecto principal casi siempre repite el nombre: solo se enseña si dice algo distinto.
+            val effects = listOf(e1, e2).filter { e -> e.isNotEmpty() && e != title }
+            Column(
+                Modifier.fillMaxWidth()
+                    .drawBehind { drawLine(line, Offset(0f, size.height - 0.5f), Offset(size.width, size.height - 0.5f), 1f) }
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+            ) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+                    Text(title, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                    Column(horizontalAlignment = Alignment.End) {
+                        if (dur.isNotEmpty()) Text(tr("DUR: ", "DUR: ") + dur, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                        if (ext.isNotEmpty()) Text(tr("EXT: ", "EXT: ") + ext, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                    }
+                }
+                Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.weight(0.4f), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        m.song.forEach { ch -> NoteDot(ch, 18.dp) }
+                    }
+                    Column(Modifier.weight(0.6f), horizontalAlignment = Alignment.End) {
+                        effects.forEach { e -> Text(e, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, textAlign = TextAlign.End) }
+                    }
+                }
+            }
+        }
+    }
+}
+
 private class Ammo(val count: Int, val star: Boolean)
 
 /** "Normal1 4|Pierce1 2*|Flaming 3" -> { "Normal1": 4, "Pierce1": 2*, "Flaming": 3 } */
@@ -1021,7 +1141,7 @@ private fun HornExtras(w: Weapon) {
         Spacer(Modifier.height(6.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             notes.forEach { ch ->
-                Box(Modifier.size(22.dp).clip(CircleShape).background(hornColors[ch] ?: Color.Gray))
+                NoteDot(ch, 22.dp)
             }
         }
     }

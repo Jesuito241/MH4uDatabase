@@ -20,7 +20,7 @@ android {
         versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull()?.let { 100 + it } ?: 202
         // Versión visible. En un tag de GitHub (p. ej. 1.5.1) el workflow la fija con el nombre del tag, así el APK de una
         // Release siempre dice lo mismo que su tag y el actualizador compara bien. En local se usa el valor por defecto.
-        versionName = System.getenv("APP_VERSION_NAME")?.takeIf { it.isNotBlank() } ?: "1.6.1"
+        versionName = System.getenv("APP_VERSION_NAME")?.takeIf { it.isNotBlank() } ?: "1.6.2"
     }
     signingConfigs {
         // La misma clave privada se usa en todas las versiones Release.

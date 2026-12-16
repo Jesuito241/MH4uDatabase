@@ -29,13 +29,30 @@ class WeaponListEntry(
     /** Munición y disparo rápido / fuego en cuclillas (solo ballestas): texto crudo de la base, para poder filtrar la lista. */
     val ammo: String = "",
     val special: String = "",
+    /**
+     * Datos propios del tipo para la vista previa de la lista (texto crudo de la base):
+     *  Cornamusa: x1 = notas · Hacha Espada / Hacha Cargada: x1 = vial · Lanza Pistola: x1 = tipo de disparo ·
+     *  Arco: x1 = tipo de arco, x2 = revestimientos · Ballestas: x1 = recarga, x2 = retroceso, x3 = desviación (solo ligera).
+     */
+    val x1: String = "",
+    val x2: String = "",
+    val x3: String = "",
+)
+/** Una melodía de cornamusa: [song] = secuencia de notas, [duration]/[extension] tal como están en la base. */
+class HornMelody(
+    val song: String, val name: String, val effect1: String, val effect2: String,
+    val duration: String, val extension: String,
 )
 data class QuestListRow(
     val id: Long, val name: String, val rank: String, val stars: Int, val goal: String,
     val goalType: Int, val hunterType: Int, val type: String,
 )
 /** Todo lo que necesita la ficha de un arma, cargado de una sola vez. */
-class WeaponBundle(val w: Weapon, val family: FamilyView, val comps: List<Comp>, val desc: String)
+class WeaponBundle(
+    val w: Weapon, val family: FamilyView, val comps: List<Comp>, val desc: String,
+    /** Melodías que puede tocar la cornamusa (vacío en cualquier otro tipo de arma). */
+    val melodies: List<HornMelody> = emptyList(),
+)
 
 /**
  * Familia de un arma: [trunk] = línea principal (sin el arma final), [branches] = ramas que salen de la línea
@@ -111,7 +128,12 @@ object Repo2 {
             "EXISTS(SELECT 1 FROM components c WHERE c.created_item_id=w._id AND c.type LIKE 'Create%'), " +
             "NOT EXISTS(SELECT 1 FROM weapons x WHERE x.parent_id=w._id), " +
             "CASE WHEN w.wtype IN ('Light Bowgun','Heavy Bowgun') THEN w.ammo ELSE '' END, " +
-            "CASE WHEN w.wtype IN ('Light Bowgun','Heavy Bowgun') THEN w.special_ammo ELSE '' END " +
+            "CASE WHEN w.wtype IN ('Light Bowgun','Heavy Bowgun') THEN w.special_ammo ELSE '' END, " +
+            "CASE w.wtype WHEN 'Hunting Horn' THEN w.horn_notes WHEN 'Switch Axe' THEN w.phial WHEN 'Charge Blade' THEN w.phial " +
+            "WHEN 'Gunlance' THEN w.shelling_type WHEN 'Bow' THEN w.recoil " +
+            "WHEN 'Light Bowgun' THEN w.reload_speed WHEN 'Heavy Bowgun' THEN w.reload_speed ELSE '' END, " +
+            "CASE w.wtype WHEN 'Bow' THEN w.coatings WHEN 'Light Bowgun' THEN w.recoil WHEN 'Heavy Bowgun' THEN w.recoil ELSE '' END, " +
+            "CASE w.wtype WHEN 'Light Bowgun' THEN w.deviation ELSE '' END " +
             "FROM weapons w JOIN items i ON i._id=w._id WHERE w.wtype=? ORDER BY w._id", type
     ) { c ->
         fun s(i: Int) = c.getString(5 + i) ?: ""
@@ -120,7 +142,16 @@ object Repo2 {
             s(3), s(4), s(5), s(6), s(7), s(8), s(9), s(10), s(11),
             c.getInt(17), c.getInt(18) == 1, c.getInt(19) == 1,
             c.getString(20) ?: "", c.getString(21) ?: "",
+            c.getString(22) ?: "", c.getString(23) ?: "", c.getString(24) ?: "",
         )
+    }
+
+    /** Melodías de una cornamusa a partir de sus notas (p. ej. "WBR"), en el orden de la base. */
+    fun hornMelodies(notes: String): List<HornMelody> = Db.query(
+        "SELECT song, name, effect1, effect2, duration, extension FROM horn_melodies WHERE notes=? ORDER BY _id", notes,
+    ) { c ->
+        fun s(i: Int) = c.getString(i) ?: ""
+        HornMelody(s(0), s(1), s(2), s(3), s(4), s(5))
     }
 
     fun weapon(id: Long): Weapon? = Db.query(weaponSql("w._id=?"), id) { it.weapon() }.firstOrNull()
@@ -133,7 +164,9 @@ object Repo2 {
         ) { it.weapon() }
         val w = all.firstOrNull { x -> x.ref.id == id } ?: weapon(id) ?: return null
         val fam = buildFamily(scopeToLine(w, if (all.isEmpty()) listOf(w) else all))
-        return WeaponBundle(w, fam, Repo.components(id), Repo.item(id)?.desc.orEmpty())
+        val notes = w.extra.firstOrNull { p -> p.first == "horn_notes" }?.second.orEmpty()
+        val melodies = if (w.wtype == "Hunting Horn" && notes.isNotBlank()) hornMelodies(notes) else emptyList()
+        return WeaponBundle(w, fam, Repo.components(id), Repo.item(id)?.desc.orEmpty(), melodies)
     }
 
     /**
