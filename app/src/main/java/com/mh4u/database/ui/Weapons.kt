@@ -2,7 +2,6 @@ package com.mh4u.database.ui
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -419,8 +418,8 @@ private fun WeaponRow(r: WRow, level: String?, highlight: Boolean, onClick: (Lon
             val pv = r.prev
             if (pv != null) {
                 if (pv.notes.isNotEmpty()) {
-                    Row(Modifier.padding(top = 3.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        pv.notes.forEach { ch -> NoteDot(ch, 13.dp) }
+                    Row(Modifier.padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(1.dp)) {
+                        pv.notes.forEach { ch -> NoteIcon(ch, 20.dp) }
                     }
                 }
                 if (pv.text.isNotEmpty()) {
@@ -987,17 +986,17 @@ private fun WeaponFamilyTab(b: WeaponBundle, onWeapon: (Long) -> Unit) {
 
 // ---------- Munición, cargas, revestimientos, notas ----------
 private val hornColors = mapOf(
-    'W' to Color(0xFFFFFFFF), 'P' to Color(0xFFB65CE0), 'R' to Color(0xFFE53935), 'B' to Color(0xFF1E88E5),
-    'Y' to Color(0xFFFFEB3B), 'C' to Color(0xFF26C6DA), 'G' to Color(0xFF43A047), 'O' to Color(0xFFFB8C00),
+    'W' to Color(0xFFFFFFFF), 'P' to Color(0xFFE452DC), 'R' to Color(0xFFE53935), 'B' to Color(0xFF5C7CFA),
+    'Y' to Color(0xFFFFD60A), 'C' to Color(0xFF26C6DA), 'G' to Color(0xFF43C04A), 'O' to Color(0xFFFB8C00),
 )
 
-/** Nota de cornamusa: círculo de su color con borde fino (así la blanca se ve también en tema claro). */
+/**
+ * Nota de cornamusa con el sprite de nota del juego: el relleno blanco del dibujo se tiñe del color de la nota
+ * y el contorno negro se conserva (así también se ve la nota blanca).
+ */
 @Composable
-private fun NoteDot(ch: Char, size: Dp) {
-    Box(
-        Modifier.size(size).clip(CircleShape).background(hornColors[ch] ?: Color.Gray)
-            .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape),
-    )
+private fun NoteIcon(ch: Char, size: Dp) {
+    DbIcon("icon_music_note", size = size, tint = hornColors[ch] ?: Color.Gray)
 }
 
 // ---------- Melodías de la cornamusa ----------
@@ -1027,10 +1026,10 @@ private fun HornMelodiesTab(list: List<HornMelody>) {
                     }
                 }
                 Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Row(Modifier.weight(0.4f), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        m.song.forEach { ch -> NoteDot(ch, 18.dp) }
+                    Row(Modifier.weight(0.45f), horizontalArrangement = Arrangement.spacedBy(0.dp)) {
+                        m.song.forEach { ch -> NoteIcon(ch, 26.dp) }
                     }
-                    Column(Modifier.weight(0.6f), horizontalAlignment = Alignment.End) {
+                    Column(Modifier.weight(0.55f), horizontalAlignment = Alignment.End) {
                         effects.forEach { e -> Text(e, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, textAlign = TextAlign.End) }
                     }
                 }
@@ -1139,9 +1138,9 @@ private fun HornExtras(w: Weapon) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
         Text(tr("Notas", "Notes"), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(6.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             notes.forEach { ch ->
-                NoteDot(ch, 22.dp)
+                NoteIcon(ch, 34.dp)
             }
         }
     }
