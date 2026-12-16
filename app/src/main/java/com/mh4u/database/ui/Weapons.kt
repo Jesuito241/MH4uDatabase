@@ -200,8 +200,11 @@ class WRow(
     val prev: WPrev? = null,
 )
 
-/** Vista previa en la fila: [notes] = notas de cornamusa, [text] = línea de texto, [coats] = iconos de revestimiento del arco. */
-class WPrev(val notes: String, val text: String, val coats: List<String>)
+/**
+ * Vista previa en la fila: [notes] = notas de cornamusa, [text] = línea de texto, [coats] = iconos de revestimiento del arco
+ * (van en la columna derecha, bajo las ranuras) y [charges] = cargas del arco en una línea ("Salva2 / Abanico3 / (Abanico4)").
+ */
+class WPrev(val notes: String, val text: String, val coats: List<String>, val charges: String = "")
 
 /** Una munición de ballesta: [base] = "Normal", "Pierce", "Flaming"…; [level] = "1".."3" o ""; [speed] 0 (corto) a 3 (muy largo). */
 class GunShot(val base: String, val level: String, val count: Int, val speed: Int)
@@ -299,7 +302,7 @@ private fun Weapon.previewX(n: Int): String = when (wtype) {
     "Hunting Horn" -> if (n == 1) ex("horn_notes") else ""
     "Switch Axe", "Charge Blade" -> if (n == 1) ex("phial") else ""
     "Gunlance" -> if (n == 1) ex("shelling_type") else ""
-    "Bow" -> when (n) { 1 -> ex("recoil"); 2 -> ex("coatings"); else -> "" }
+    "Bow" -> when (n) { 1 -> ex("recoil"); 2 -> ex("coatings"); else -> ex("charges") }
     "Light Bowgun" -> when (n) { 1 -> ex("reload_speed"); 2 -> ex("recoil"); else -> ex("deviation") }
     "Heavy Bowgun" -> when (n) { 1 -> ex("reload_speed"); 2 -> ex("recoil"); else -> "" }
     else -> ""
@@ -327,7 +330,9 @@ private fun previewOf(wtype: String, x1: String, x2: String, x3: String): WPrev?
         if (x1.isBlank()) null else WPrev("", tr("Disparo: ", "Shelling: ") + shellingName(x1), emptyList())
     "Bow" -> {
         val coats = x2.split("|").filter { t -> t.isNotBlank() && t != "-" }.map { t -> coatingIcon(t.trim()) }
-        if (x1.isBlank() && coats.isEmpty()) null else WPrev("", if (x1.isBlank()) "" else tr("Arco: ", "Arc: ") + arcName(x1), coats)
+        val charges = x3.split("|").filter { t -> t.isNotBlank() && t != "-" }.joinToString(" / ") { t -> chargeLabel(t).replace(" ", "") }
+        if (x1.isBlank() && coats.isEmpty() && charges.isEmpty()) null
+        else WPrev("", if (x1.isBlank()) "" else tr("Arco: ", "Arc: ") + arcName(x1), coats, charges)
     }
     "Light Bowgun", "Heavy Bowgun" -> {
         val parts = ArrayList<String>(3)
@@ -425,10 +430,8 @@ private fun WeaponRow(r: WRow, level: String?, highlight: Boolean, onClick: (Lon
                 if (pv.text.isNotEmpty()) {
                     Text(pv.text, Modifier.padding(top = 1.dp), style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
                 }
-                if (pv.coats.isNotEmpty()) {
-                    Row(Modifier.padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                        pv.coats.forEach { ic -> DbIcon(ic, size = 16.dp) }
-                    }
+                if (pv.charges.isNotEmpty()) {
+                    Text(pv.charges, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
                 }
             }
         }
@@ -438,6 +441,13 @@ private fun WeaponRow(r: WRow, level: String?, highlight: Boolean, onClick: (Lon
                 Text(r.aff, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
                 Spacer(Modifier.width(8.dp))
                 Text(r.slots, style = MaterialTheme.typography.bodySmall)
+            }
+            // Revestimientos del arco: bajo las ranuras para dejar libre el espacio de la izquierda (un 20 % más pequeños).
+            val coats = r.prev?.coats.orEmpty()
+            if (coats.isNotEmpty()) {
+                Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(1.dp)) {
+                    coats.forEach { ic -> DbIcon(ic, size = 13.dp) }
+                }
             }
         }
     }

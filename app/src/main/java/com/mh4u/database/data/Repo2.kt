@@ -32,7 +32,7 @@ class WeaponListEntry(
     /**
      * Datos propios del tipo para la vista previa de la lista (texto crudo de la base):
      *  Cornamusa: x1 = notas · Hacha Espada / Hacha Cargada: x1 = vial · Lanza Pistola: x1 = tipo de disparo ·
-     *  Arco: x1 = tipo de arco, x2 = revestimientos · Ballestas: x1 = recarga, x2 = retroceso, x3 = desviación (solo ligera).
+     *  Arco: x1 = tipo de arco, x2 = revestimientos, x3 = cargas · Ballestas: x1 = recarga, x2 = retroceso, x3 = desviación (solo ligera).
      */
     val x1: String = "",
     val x2: String = "",
@@ -133,7 +133,7 @@ object Repo2 {
             "WHEN 'Gunlance' THEN w.shelling_type WHEN 'Bow' THEN w.recoil " +
             "WHEN 'Light Bowgun' THEN w.reload_speed WHEN 'Heavy Bowgun' THEN w.reload_speed ELSE '' END, " +
             "CASE w.wtype WHEN 'Bow' THEN w.coatings WHEN 'Light Bowgun' THEN w.recoil WHEN 'Heavy Bowgun' THEN w.recoil ELSE '' END, " +
-            "CASE w.wtype WHEN 'Light Bowgun' THEN w.deviation ELSE '' END " +
+            "CASE w.wtype WHEN 'Light Bowgun' THEN w.deviation WHEN 'Bow' THEN w.charges ELSE '' END " +
             "FROM weapons w JOIN items i ON i._id=w._id WHERE w.wtype=? ORDER BY w._id", type
     ) { c ->
         fun s(i: Int) = c.getString(5 + i) ?: ""
