@@ -1,12 +1,12 @@
 {
   "schema_version": 1,
-  "tag": "1.6.2",
-  "version": "1.6.2",
-  "title": "MH4uDatabase 1.6.2",
-  "notes": "# Minimum update\r\n\r\n• **Visual adjustments to some weapons to improve visual comfort at a glance**",
-  "published_at": "2026-12-16T06:38:49Z",
-  "apk_name": "MHu4Database.1.6.2.apk",
-  "apk_url": "https://github.com/Jesuito241/MH4uDatabase/releases/download/1.6.2/MHu4Database.1.6.2.apk",
-  "apk_size": 19572100,
-  "apk_sha256": "b3f27121761dbcdbe9238db4edbb87b7a6481e48163b7eb4e03ae0087360e14c"
+  "tag": "1.6.3",
+  "version": "1.6.3",
+  "title": "MH4uDatabase 1.6.3",
+  "notes": "# Minimal changes\r\n• **Armor section adjustments**\r\n\r\n• **Adjustments to the automatic set builder and a new weapon slot added**",
+  "published_at": "2026-12-18T03:05:48Z",
+  "apk_name": "MH4uDatabase.1.6.3.apk",
+  "apk_url": "https://github.com/Jesuito241/MH4uDatabase/releases/download/1.6.3/MH4uDatabase.1.6.3.apk",
+  "apk_size": 19588484,
+  "apk_sha256": "6fd3919431f53b7c5d1b8e1bcd57f3e8e63cfc1f1e65b7036706501b497e4270"
 }
