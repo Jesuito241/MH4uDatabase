@@ -45,6 +45,7 @@ import com.mh4u.database.data.AbStatus
 import com.mh4u.database.data.AutoRepo
 import com.mh4u.database.data.AutoSolver
 import com.mh4u.database.data.CharmRow
+import com.mh4u.database.data.CustomWeaponRow
 import com.mh4u.database.data.Repo
 import com.mh4u.database.data.Repo2
 import com.mh4u.database.data.SkillReq
@@ -62,7 +63,19 @@ private class SkillLine(val name: String, val pts: Int, val active: String?, val
 
 private class ShownSolution(val sol: AbSolution, val lines: List<SkillLine>)
 
-private class ShownOutcome(val status: AbStatus, val sets: List<ShownSolution>, val charm: Int, val complete: Boolean = true)
+/**
+ * [charm] = ranuras del amuleto, [row] = amuleto completo (ranuras + habilidades fijas), [charmText] = sus habilidades en texto,
+ * [weapon] = ranuras del arma vacía.
+ */
+private class ShownOutcome(
+    val status: AbStatus,
+    val sets: List<ShownSolution>,
+    val charm: Int,
+    val complete: Boolean = true,
+    val row: CharmRow = CharmRow(),
+    val charmText: String = "",
+    val weapon: Int = 0,
+)
 
 /** Habilidad activa para unos puntos dados (positivos o negativos); null si no llega a ningún nivel. */
 private fun activeSkillName(cands: List<SkillReq>, pts: Int): String? =
@@ -73,16 +86,22 @@ private fun activeSkillName(cands: List<SkillReq>, pts: Int): String? =
     }
 
 /**
- * Constructor automático: se eligen las habilidades que se quieren, el rango, el tipo de cazador, el género y las
- * ranuras del amuleto (sin habilidades propias) y la app busca sets de armadura + joyas que las consigan.
- * Si no existe ninguna combinación, el resultado es "imposible".
+ * Constructor automático: se eligen las habilidades que se quieren, el rango, el tipo de cazador, el género, el amuleto
+ * (ranuras y hasta dos habilidades fijas) y las ranuras del arma, y la app busca sets de armadura + joyas que las consigan.
+ * Tiene en cuenta Torso+ (el pecho y sus joyas cuentan doble). Si no existe ninguna combinación, el resultado es "imposible".
  */
 @Composable
 fun AutoBuilderScreen(onMenu: () -> Unit, onItem: (Long) -> Unit, onOpenSet: (Long) -> Unit) {
     var rank by rememberSaveable { mutableIntStateOf(1) }
     var hunter by rememberSaveable { mutableIntStateOf(0) }
     var gender by rememberSaveable { mutableIntStateOf(0) }
-    var charm by rememberSaveable { mutableIntStateOf(2) }
+    var charm by rememberSaveable { mutableIntStateOf(0) }
+    var weapon by rememberSaveable { mutableIntStateOf(0) }
+    var cs1 by rememberSaveable { mutableStateOf(0L) } // árbol de la habilidad 1 del amuleto (0 = ninguna)
+    var cp1 by rememberSaveable { mutableIntStateOf(4) }
+    var cs2 by rememberSaveable { mutableStateOf(0L) }
+    var cp2 by rememberSaveable { mutableIntStateOf(4) }
+    var picking by remember { mutableIntStateOf(0) } // 0 = ninguna, 1 o 2 = habilidad del amuleto que se está eligiendo
     var picked by rememberSaveable { mutableStateOf("") } // ids de habilidades separados por coma
     var dialog by remember { mutableStateOf(false) }
     var running by remember { mutableStateOf(false) }
@@ -94,6 +113,8 @@ fun AutoBuilderScreen(onMenu: () -> Unit, onItem: (Long) -> Unit, onOpenSet: (Lo
             AutoRepo.pool(rankKeys[rank], hunter, gender)
         }
         val allSkills = rememberCached("AbSkills", Unit) { AutoRepo.skills() }
+        val trees = rememberCached("AsbCharmTrees", Unit) { Repo.skillTrees() }
+        fun treeName(t: Long): String? = trees?.firstOrNull { x -> x.first == t }?.second
         val reachable = remember(pool) { pool?.let { p -> AutoRepo.reachableTrees(p) } }
         val pickedIds = remember(picked) { picked.split(",").mapNotNull { s -> s.toLongOrNull() } }
         val pickedSkills = remember(pickedIds, allSkills) {
@@ -112,8 +133,46 @@ fun AutoBuilderScreen(onMenu: () -> Unit, onItem: (Long) -> Unit, onOpenSet: (Lo
             item(key = "gender") {
                 ChoiceRow(listOf(tr("Hombre", "Male"), tr("Mujer", "Female")), gender) { gender = it; outcome = null }
             }
-            item(key = "h-charm") { Header(tr("Amuleto (solo ranuras)", "Charm (slots only)")) }
+            item(key = "h-charm") { Header(tr("Amuleto personalizado", "Custom charm")) }
+            item(key = "charm-note") {
+                Note(
+                    tr(
+                        "Ranuras en 0 = sin amuleto. Si ya tienes uno (por ejemplo +5 de Ataque), pon aquí sus ranuras y habilidades y la búsqueda cuenta con ellas.",
+                        "Slots at 0 = no charm. If you already have one (for example +5 Attack), set its slots and skills here and the search will count them.",
+                    ),
+                )
+            }
             item(key = "charm") { SlotChoices(charm) { charm = it; outcome = null } }
+            item(key = "charm-s1") {
+                ListRow(
+                    if (cs1 > 0) treeName(cs1).orEmpty() else tr("Habilidad 1 del amuleto…", "Charm skill 1…"),
+                    onClick = { picking = 1 },
+                    trailing = {
+                        if (cs1 > 0) IconButton(onClick = { cs1 = 0L; outcome = null }) { Icon(Icons.Filled.Close, contentDescription = null) }
+                    },
+                )
+            }
+            if (cs1 > 0) item(key = "charm-p1") { PointsStepper(cp1) { cp1 = it; outcome = null } }
+            item(key = "charm-s2") {
+                ListRow(
+                    if (cs2 > 0) treeName(cs2).orEmpty() else tr("Habilidad 2 del amuleto…", "Charm skill 2…"),
+                    onClick = { picking = 2 },
+                    trailing = {
+                        if (cs2 > 0) IconButton(onClick = { cs2 = 0L; outcome = null }) { Icon(Icons.Filled.Close, contentDescription = null) }
+                    },
+                )
+            }
+            if (cs2 > 0) item(key = "charm-p2") { PointsStepper(cp2) { cp2 = it; outcome = null } }
+            item(key = "h-weapon") { Header(tr("Arma vacía (ranuras)", "Empty weapon (slots)")) }
+            item(key = "weapon-note") {
+                Note(
+                    tr(
+                        "Las ranuras del arma también llevan joyas. El set se guarda con un arma vacía de esas ranuras.",
+                        "Weapon slots can hold jewels too. The set is saved with an empty weapon with those slots.",
+                    ),
+                )
+            }
+            item(key = "weapon") { SlotChoices(weapon) { weapon = it; outcome = null } }
             item(key = "h-skills") { Header(tr("Habilidades deseadas", "Wanted skills")) }
             if (pickedSkills.isEmpty()) {
                 item(key = "no-skills") {
@@ -151,6 +210,16 @@ fun AutoBuilderScreen(onMenu: () -> Unit, onItem: (Long) -> Unit, onOpenSet: (Lo
                                 pickedSkills.forEach { s -> need[s.treeId] = maxOf(need[s.treeId] ?: 0, s.req) }
                                 val wanted = need.keys.toSet()
                                 val slots = charm
+                                val wslots = weapon
+                                // Habilidades fijas del amuleto: se suman a los puntos antes de buscar.
+                                val fixed = HashMap<Long, Int>()
+                                if (cs1 > 0 && cp1 != 0) fixed[cs1] = (fixed[cs1] ?: 0) + cp1
+                                if (cs2 > 0 && cp2 != 0) fixed[cs2] = (fixed[cs2] ?: 0) + cp2
+                                val charmRow = CharmRow(
+                                    slots = slots,
+                                    skill1 = if (cs1 > 0) cs1 else 0, pts1 = if (cs1 > 0) cp1 else 0,
+                                    skill2 = if (cs2 > 0) cs2 else 0, pts2 = if (cs2 > 0) cp2 else 0,
+                                )
                                 // Puntos del primer nivel positivo de cada árbol: la búsqueda cuenta con ellos las habilidades extra activas.
                                 val skillMin = allSkills.orEmpty().groupBy { s -> s.treeId }.mapValues { e -> e.value.minOf { s -> s.req } }
                                 running = true
@@ -158,8 +227,11 @@ fun AutoBuilderScreen(onMenu: () -> Unit, onItem: (Long) -> Unit, onOpenSet: (Lo
                                 scope.launch {
                                     val shown = withContext(Dispatchers.Default) {
                                         val self = this
-                                        val res: AbOutcome = AutoSolver.solve(need, p, slots, if (need.size >= 4) 20000L else 8000L, skillMin) { self.isActive }
-                                        describe(res, wanted, slots)
+                                        val res: AbOutcome = AutoSolver.solve(
+                                            need, p, slots, if (need.size >= 4) 20000L else 8000L, skillMin,
+                                            weaponSlots = wslots, fixed = fixed,
+                                        ) { self.isActive }
+                                        describe(res, wanted, slots, charmRow, wslots)
                                     }
                                     outcome = shown
                                     running = false
@@ -187,10 +259,10 @@ fun AutoBuilderScreen(onMenu: () -> Unit, onItem: (Long) -> Unit, onOpenSet: (Lo
                     AbStatus.IMPOSSIBLE -> item(key = "impossible") {
                         Note(
                             tr(
-                                "Imposible: no existe ningún set de este rango con esas habilidades y un amuleto de ${o.charm} ranuras. " +
-                                    "Prueba quitando alguna habilidad, con más ranuras en el amuleto o con otro rango.",
-                                "Impossible: no set of this rank reaches those skills with a ${o.charm}-slot charm. " +
-                                    "Try removing a skill, using more charm slots or another rank.",
+                                "Imposible: no existe ningún set de este rango con esas habilidades, un amuleto de ${o.charm} ranuras y un arma de ${o.weapon} ranuras. " +
+                                    "Prueba quitando alguna habilidad, con más ranuras en el amuleto o el arma, o con otro rango.",
+                                "Impossible: no set of this rank reaches those skills with a ${o.charm}-slot charm and a ${o.weapon}-slot weapon. " +
+                                    "Try removing a skill, using more charm or weapon slots, or another rank.",
                             ),
                         )
                     }
@@ -212,9 +284,9 @@ fun AutoBuilderScreen(onMenu: () -> Unit, onItem: (Long) -> Unit, onOpenSet: (Lo
                             )
                         }
                         items(o.sets.size, key = { i -> "res$i" }) { i ->
-                            SolutionCard(i + 1, o.sets[i], onItem, o.charm, onSave = { name ->
+                            SolutionCard(i + 1, o.sets[i], onItem, o.charm, o.charmText, o.weapon, onSave = { name ->
                                 scope.launch {
-                                    val id = withContext(Dispatchers.IO) { saveSet(name, o.sets[i].sol, o.charm) }
+                                    val id = withContext(Dispatchers.IO) { saveSet(name, o.sets[i].sol, o.row, o.weapon) }
                                     onOpenSet(id)
                                 }
                             })
@@ -224,6 +296,14 @@ fun AutoBuilderScreen(onMenu: () -> Unit, onItem: (Long) -> Unit, onOpenSet: (Lo
             }
         }
 
+        if (picking != 0) {
+            val which = picking
+            SkillPickDialog(trees, onDismiss = { picking = 0 }) { treeId ->
+                picking = 0
+                if (which == 1) { if (cs1 != treeId) cp1 = 4; cs1 = treeId } else { if (cs2 != treeId) cp2 = 4; cs2 = treeId }
+                outcome = null
+            }
+        }
         if (dialog && allSkills != null) {
             AbSkillDialog(
                 skills = allSkills.filter { s -> reachable?.contains(s.treeId) != false },
@@ -239,8 +319,11 @@ fun AutoBuilderScreen(onMenu: () -> Unit, onItem: (Long) -> Unit, onOpenSet: (Lo
 }
 
 /** Pasa el resultado del buscador a lo que se dibuja (nombres de árbol y habilidad activa), fuera del hilo principal. */
-private fun describe(res: AbOutcome, wanted: Set<Long>, charm: Int): ShownOutcome {
-    if (res.status != AbStatus.OK) return ShownOutcome(res.status, emptyList(), charm)
+private fun describe(res: AbOutcome, wanted: Set<Long>, charm: Int, row: CharmRow, weapon: Int): ShownOutcome {
+    val charmText = listOf(row.skill1 to row.pts1, row.skill2 to row.pts2)
+        .filter { (t, p) -> t > 0 && p != 0 }
+        .joinToString(", ") { (t, p) -> Repo.skillTreeName(t) + " " + (if (p > 0) "+$p" else p.toString()) }
+    if (res.status != AbStatus.OK) return ShownOutcome(res.status, emptyList(), charm, true, row, charmText, weapon)
     val trees = res.solutions.flatMap { s -> s.totals.keys }.distinct()
     val reqs = Repo2.skillReqs(trees)
     val names = trees.associateWith { t -> Repo.skillTreeName(t) }
@@ -253,16 +336,27 @@ private fun describe(res: AbOutcome, wanted: Set<Long>, charm: Int): ShownOutcom
             }
         ShownSolution(sol, lines)
     }
-    return ShownOutcome(AbStatus.OK, sets, charm, res.complete)
+    return ShownOutcome(AbStatus.OK, sets, charm, res.complete, row, charmText, weapon)
 }
 
-/** Guarda el set encontrado en el Constructor de Sets (piezas, joyas y amuleto con sus ranuras). */
-private fun saveSet(name: String, sol: AbSolution, charm: Int): Long {
+/** Guarda el set encontrado en el Constructor de Sets (piezas, joyas, amuleto con sus habilidades y arma vacía con sus ranuras). */
+private fun saveSet(name: String, sol: AbSolution, charm: CharmRow, weapon: Int): Long {
     val id = UserDb.createAsb(name)
     sol.pieces.forEach { p -> UserDb.setAsbPiece(id, p.slot, p.ref.id) }
-    if (charm > 0) UserDb.saveAsbCharm(id, CharmRow(slots = charm))
+    if (charm.slots > 0 || charm.skill1 > 0 || charm.skill2 > 0) UserDb.saveAsbCharm(id, charm)
+    // El arma va antes que las joyas: al cambiar de arma se vacían las joyas del hueco del arma.
+    if (weapon > 0) UserDb.setAsbWeapon(id, -emptyWeaponId(weapon))
     sol.decos.forEachIndexed { slot, list -> list.forEach { d -> UserDb.addAsbDeco(id, slot, d.ref.id) } }
     return id
+}
+
+/** Arma personalizada vacía con [slots] ranuras (la reutiliza si ya existe una igual para no llenar la lista). */
+private fun emptyWeaponId(slots: Int): Long {
+    val names = setOf("Arma vacía ($slots ranuras)", "Empty weapon ($slots slots)")
+    val found = UserDb.customWeapons().firstOrNull { w -> w.name in names && w.slots == slots && w.attack == 0 }
+    if (found != null) return found.id
+    val label = tr("Arma vacía ($slots ranuras)", "Empty weapon ($slots slots)")
+    return UserDb.saveCustomWeapon(CustomWeaponRow(0L, label, "Great Sword", 0, 0, "", 0, "", 0, "", slots))
 }
 
 @Composable
@@ -278,7 +372,7 @@ private fun ChoiceRow(options: List<String>, selected: Int, onSelect: (Int) -> U
 }
 
 @Composable
-private fun SolutionCard(n: Int, s: ShownSolution, onItem: (Long) -> Unit, charm: Int, onSave: (String) -> Unit) {
+private fun SolutionCard(n: Int, s: ShownSolution, onItem: (Long) -> Unit, charm: Int, charmText: String, weapon: Int, onSave: (String) -> Unit) {
     val sol = s.sol
     val cs = MaterialTheme.colorScheme
     Column(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
@@ -288,6 +382,14 @@ private fun SolutionCard(n: Int, s: ShownSolution, onItem: (Long) -> Unit, charm
             tr("Set $n", "Set $n") + "  ·  " + tr("Defensa", "Defense") + " ${sol.def}~${sol.maxDef}  ·  " +
                 (if (decoCount == 0) tr("sin joyas", "no decorations") else tr("$decoCount joyas ($slotsUsed ranuras)", "$decoCount decorations ($slotsUsed slots)")),
         )
+        if (sol.torso) {
+            Text(
+                tr("Torso+ activo: la pieza de pecho y sus joyas cuentan doble.", "Torso Up active: the chest piece and its jewels count double."),
+                Modifier.padding(horizontal = 16.dp),
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.primary,
+            )
+        }
         sol.pieces.forEachIndexed { i, p ->
             Row(
                 Modifier.fillMaxWidth().clickable { onItem(p.ref.id) }.padding(horizontal = 16.dp, vertical = 6.dp),
@@ -304,13 +406,23 @@ private fun SolutionCard(n: Int, s: ShownSolution, onItem: (Long) -> Unit, charm
                 else Text(slotsText(0), style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
             }
         }
-        if (sol.decos[5].isNotEmpty()) {
+        if (charm > 0 || charmText.isNotEmpty() || sol.decos[5].isNotEmpty()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(tr("Amuleto", "Charm"), style = MaterialTheme.typography.bodyLarge)
+                    if (charmText.isNotEmpty()) Text(charmText, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
                     DecoLine(sol.decos[5], onItem)
                 }
                 if (charm > 0) SlotDots(charm, sol.decos[5].sumOf { d -> d.size }.coerceAtMost(charm))
+            }
+        }
+        if (weapon > 0) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(tr("Arma vacía", "Empty weapon"), style = MaterialTheme.typography.bodyLarge)
+                    DecoLine(sol.decos[6], onItem)
+                }
+                SlotDots(weapon, sol.decos[6].sumOf { d -> d.size }.coerceAtMost(weapon))
             }
         }
         HorizontalDivider(Modifier.padding(vertical = 6.dp), color = cs.outlineVariant)

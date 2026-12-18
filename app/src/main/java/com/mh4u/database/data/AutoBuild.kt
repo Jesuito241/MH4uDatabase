@@ -14,13 +14,20 @@ class AbSkill(val id: Long, val treeId: Long, val treeName: String, val name: St
 /** Todo lo que puede usar la búsqueda para un rango/tipo de cazador/género. [pieces] tiene 5 listas (una por ranura). */
 class AbPool(val pieces: List<List<AbPiece>>, val decos: List<AbDeco>)
 
-/** Un set encontrado. [decos] tiene 6 listas: 0..4 = piezas de armadura y 5 = amuleto. [totals] = puntos de TODOS los árboles. */
+/** Árbol "Torso+" (Torso Up): con 1 punto, los puntos de la pieza de pecho y de las joyas engastadas en ella cuentan doble. */
+const val TORSO_UP_TREE = 1L
+
+/**
+ * Un set encontrado. [decos] tiene 7 listas: 0..4 = piezas de armadura, 5 = amuleto y 6 = arma.
+ * [totals] = puntos de TODOS los árboles (ya con Torso+ aplicado y con las habilidades fijas del amuleto). [torso] = Torso+ activo.
+ */
 class AbSolution(
     val pieces: List<AbPiece>,
     val decos: List<List<AbDeco>>,
     val totals: Map<Long, Int>,
     val def: Int,
     val maxDef: Int,
+    val torso: Boolean = false,
 )
 
 enum class AbStatus { OK, IMPOSSIBLE, TIMEOUT }
@@ -89,9 +96,12 @@ object AutoRepo {
 }
 
 /**
- * Buscador de sets. Entrada: puntos que necesita cada árbol ([need]), las piezas/joyas disponibles y las ranuras del amuleto.
+ * Buscador de sets. Entrada: puntos que necesita cada árbol ([need]), las piezas/joyas disponibles, las ranuras del amuleto y
+ * del arma y las habilidades fijas del amuleto ([fixed]).
  *
- * Cómo trabaja (v1.6.2):
+ * Cómo trabaja (v1.6.3):
+ *  0. Se hacen DOS pasadas porque Torso+ cambia las cuentas: una sin Torso+ (se descartan las piezas que lo dan) y otra con
+ *     Torso+ obligatorio, donde la pieza de pecho y sus joyas puntúan el doble, igual que en el juego.
  *  1. Descarta piezas y joyas dominadas (otra igual o mejor en puntos pedidos, ranuras, defensa y sin más penalizaciones).
  *  2. Recorre las combinaciones de 5 piezas con poda por viabilidad (¿llegan los puntos aunque se pongan las mejores
  *     joyas en todas las ranuras?) y por puntuación (cota superior de defensa menos el mínimo de joyas imprescindibles).
@@ -108,13 +118,20 @@ object AutoSolver {
     private const val W_EXTRA = 900L
     private const val W_NEG = 6000L
 
+    /** Huecos donde van joyas: 0..4 = piezas, 5 = amuleto, 6 = arma. */
+    private const val BINS = 7
+    private const val CHEST = 1
+
     private class PC(val piece: AbPiece, val v: IntArray, val neg: Int)
     private class DC(val deco: AbDeco, val size: Int, val v: IntArray)
     private class Cand(val score: Long, val pieces: List<PC>, val placed: IntArray)
+    private class Full(val sol: AbSolution, val score: Long)
+    private class PassResult(val fulls: List<Full>, val timedOut: Boolean)
 
     /**
      * [skillMin]: puntos del primer nivel positivo de cada árbol (para contar las habilidades extra que quedan activas).
      * Si falta un árbol se supone 10.
+     * [fixed]: puntos que ya aporta el amuleto personalizado (árbol → puntos, pueden ser negativos).
      */
     fun solve(
         need: Map<Long, Int>,
@@ -122,15 +139,63 @@ object AutoSolver {
         charmSlots: Int,
         timeoutMs: Long = 8000L,
         skillMin: Map<Long, Int> = emptyMap(),
+        weaponSlots: Int = 0,
+        fixed: Map<Long, Int> = emptyMap(),
         isActive: () -> Boolean = { true },
     ): AbOutcome {
         if (need.isEmpty()) return AbOutcome(AbStatus.IMPOSSIBLE, emptyList())
+        // Si se pide Torso+ (o el amuleto ya lo trae) todos los sets lo llevan: solo hace falta la pasada con Torso+.
+        val torsoOnly = (need[TORSO_UP_TREE] ?: 0) > 0 || (fixed[TORSO_UP_TREE] ?: 0) > 0
+        val t0 = System.nanoTime()
+        val total = timeoutMs * 1_000_000L
+        val results = ArrayList<PassResult>(2)
+        if (!torsoOnly) results.add(pass(false, need, pool, charmSlots, weaponSlots, skillMin, fixed, t0 + total * 4 / 10, isActive))
+        results.add(pass(true, need, pool, charmSlots, weaponSlots, skillMin, fixed, t0 + total, isActive))
+        val timedOut = results.any { r -> r.timedOut }
+        val fulls = results.flatMap { r -> r.fulls }.sortedByDescending { x -> x.score }
+        if (fulls.isEmpty()) return AbOutcome(if (timedOut) AbStatus.TIMEOUT else AbStatus.IMPOSSIBLE, emptyList())
+
+        // Sets distintos entre sí: cada uno cambia al menos 2 piezas respecto a los ya elegidos.
+        val picked = ArrayList<Full>()
+        for (x in fulls) {
+            if (picked.size >= KEEP) break
+            val same = picked.any { y -> x.sol.pieces.indices.count { i -> x.sol.pieces[i].ref.id == y.sol.pieces[i].ref.id } >= 4 }
+            if (!same) picked.add(x)
+        }
+        for (x in fulls) {
+            if (picked.size >= KEEP) break
+            if (x !in picked) picked.add(x)
+        }
+        return AbOutcome(AbStatus.OK, picked.map { x -> x.sol }, !timedOut)
+    }
+
+    /** Una pasada de búsqueda: [torso] = false (sin piezas de Torso+) o true (Torso+ activo, pecho y sus joyas doble). */
+    private fun pass(
+        torso: Boolean,
+        needIn: Map<Long, Int>,
+        pool: AbPool,
+        charmSlots: Int,
+        weaponSlots: Int,
+        skillMin: Map<Long, Int>,
+        fixed: Map<Long, Int>,
+        deadline: Long,
+        isActive: () -> Boolean,
+    ): PassResult {
+        // Con Torso+ el propio Torso+ pasa a ser un requisito (al menos 1 punto): así se podan las combinaciones sin él.
+        val need: Map<Long, Int> =
+            if (torso) needIn + (TORSO_UP_TREE to maxOf(needIn[TORSO_UP_TREE] ?: 0, 1)) else needIn
         val trees = need.keys.toList()
         val n = trees.size
         val index = HashMap<Long, Int>()
         trees.forEachIndexed { i, t -> index[t] = i }
+        val tuIdx = index[TORSO_UP_TREE] ?: -1
         val needV = IntArray(n) { i -> need.getValue(trees[i]) }
         val charm = charmSlots.coerceIn(0, 3)
+        val weapon = weaponSlots.coerceIn(0, 3)
+        // Multiplicador de puntos de cada hueco de joyas: el pecho vale doble con Torso+.
+        val mul = IntArray(BINS) { 1 }
+        if (torso) mul[CHEST] = 2
+        val maxMul = if (torso) 2 else 1
 
         fun vec(p: Map<Long, Int>): IntArray {
             val v = IntArray(n)
@@ -141,11 +206,18 @@ object AutoSolver {
             return v
         }
 
+        /** Puntos de una pieza tal como cuentan en el set (el pecho se duplica con Torso+, salvo el propio Torso+). */
+        fun pieceVec(p: AbPiece, slot: Int): IntArray {
+            val v = vec(p.pts)
+            if (torso && slot == CHEST) for (i in 0 until n) if (i != tuIdx) v[i] *= 2
+            return v
+        }
+
         /** Suma de puntos negativos en árboles que no se han pedido (0 o menos). */
-        fun negOf(p: Map<Long, Int>): Int {
+        fun negOf(p: AbPiece, slot: Int): Int {
             var s = 0
-            for ((t, x) in p) if (x < 0 && !index.containsKey(t)) s += x
-            return s
+            for ((t, x) in p.pts) if (x < 0 && !index.containsKey(t)) s += x
+            return if (torso && slot == CHEST) s * 2 else s
         }
 
         fun dominates(b: IntArray, a: IntArray): Boolean {
@@ -162,6 +234,8 @@ object AutoSolver {
             }
         }
         val ratio = DoubleArray(n) { i -> decos.filter { d -> d.v[i] > 0 }.maxOfOrNull { d -> d.v[i].toDouble() / d.size } ?: 0.0 }
+        // Cota de puntos por ranura: con Torso+ una ranura del pecho rinde el doble.
+        val ratioMax = DoubleArray(n) { i -> ratio[i] * maxMul }
         // Máximo de puntos que da UNA sola joya en cada árbol: sirve para saber cuántas joyas hacen falta como mínimo.
         val byTree = List(n) { i ->
             decos.indices.filter { j -> decos[j].v[i] > 0 }
@@ -171,7 +245,9 @@ object AutoSolver {
         // ---- Piezas por ranura: solo las no dominadas (también por penalizaciones en otros árboles) ----
         val lists = ArrayList<List<PC>>(5)
         for (s in 0 until 5) {
-            val c = pool.pieces[s].map { p -> PC(p, vec(p.pts), negOf(p.pts)) }
+            // Sin Torso+ se descartan las piezas que lo dan (esas solo existen en la pasada con Torso+).
+            val src = if (torso) pool.pieces[s] else pool.pieces[s].filter { p -> (p.pts[TORSO_UP_TREE] ?: 0) <= 0 }
+            val c = src.map { p -> PC(p, pieceVec(p, s), negOf(p, s)) }
             val keep = c.filterIndexed { ia, a ->
                 c.withIndex().none { (ib, b) ->
                     ib != ia && dominates(b.v, a.v) && b.piece.slots >= a.piece.slots && b.piece.maxDef >= a.piece.maxDef &&
@@ -186,8 +262,9 @@ object AutoSolver {
                         .thenByDescending { p -> p.piece.maxDef },
                 ),
             )
-            if (keep.isEmpty()) return AbOutcome(AbStatus.IMPOSSIBLE, emptyList())
+            if (keep.isEmpty()) return PassResult(emptyList(), false)
         }
+        val fixedV = vec(fixed)
         val sufV = Array(6) { IntArray(n) }
         val sufS = IntArray(6)
         val sufDef = IntArray(6)
@@ -197,8 +274,6 @@ object AutoSolver {
             sufDef[k] = sufDef[k + 1] + lists[k].maxOf { p -> p.piece.maxDef }
         }
 
-        val start = System.nanoTime()
-        val limit = timeoutMs * 1_000_000L
         var timedOut = false
         var nodes = 0L
         val failed = HashSet<String>()
@@ -209,14 +284,21 @@ object AutoSolver {
             val sb = StringBuilder()
             for (x in def) sb.append(x).append(',')
             sb.append('|')
-            for (x in if (ordered) bins else bins.sortedArray()) sb.append(x)
+            if (ordered) {
+                for (x in bins) sb.append(x)
+            } else {
+                // Los huecos iguales (mismo tamaño libre y mismo multiplicador) son intercambiables: se ordenan.
+                val codes = IntArray(bins.size) { b -> bins[b] + 4 * (mul[b] - 1) }
+                codes.sort()
+                for (x in codes) sb.append(x)
+            }
             sb.append('|').append(limitSlots)
             return sb.toString()
         }
 
         /**
-         * ¿Se pueden cubrir los puntos que faltan ([def]) gastando como máximo [limitSlots] ranuras en las ranuras [bins]?
-         * Si sí, deja en [stack] la colocación (índice de joya, ranura) y devuelve true.
+         * ¿Se pueden cubrir los puntos que faltan ([def]) gastando como máximo [limitSlots] ranuras en los huecos [bins]?
+         * Si sí, deja en [stack] la colocación (índice de joya, hueco) y devuelve true.
          */
         fun place(def: IntArray, bins: IntArray, limitSlots: Int): Boolean {
             var i = -1
@@ -225,7 +307,7 @@ object AutoSolver {
             if (limitSlots <= 0) return false
             var cap = 0
             for (b in bins) cap += b
-            if (ratio[i] <= 0.0 || def[i] / ratio[i] > minOf(cap, limitSlots) + 1e-9) return false
+            if (ratioMax[i] <= 0.0 || def[i] / ratioMax[i] > minOf(cap, limitSlots) + 1e-9) return false
             val key = keyOf(def, bins, limitSlots, false)
             if (key in failed) return false
             for (j in byTree[i]) {
@@ -233,15 +315,18 @@ object AutoSolver {
                 var seen = 0
                 for (b in bins.indices) {
                     val c = bins[b]
-                    if (c < d.size || d.size > limitSlots || ((seen shr c) and 1) == 1) continue
-                    seen = seen or (1 shl c)
-                    for (k in 0 until n) def[k] -= d.v[k]
+                    if (c < d.size || d.size > limitSlots) continue
+                    val code = c + 4 * (mul[b] - 1)
+                    if (((seen shr code) and 1) == 1) continue
+                    seen = seen or (1 shl code)
+                    val m = mul[b]
+                    for (k in 0 until n) def[k] -= d.v[k] * m
                     bins[b] -= d.size
                     stack.add(j); stack.add(b)
                     if (place(def, bins, limitSlots - d.size)) return true
                     stack.removeAt(stack.size - 1); stack.removeAt(stack.size - 1)
                     bins[b] += d.size
-                    for (k in 0 until n) def[k] += d.v[k]
+                    for (k in 0 until n) def[k] += d.v[k] * m
                 }
             }
             if (failed.size > 1_500_000) failed.clear()
@@ -251,7 +336,7 @@ object AutoSolver {
 
         val cands = ArrayList<Cand>() // ordenadas de mayor a menor puntuación
         val chosen = arrayOfNulls<PC>(5)
-        val cur = IntArray(n)
+        val cur = fixedV.copyOf()
 
         fun record(placed: IntArray, maxDef: Int) {
             var used = 0
@@ -267,26 +352,26 @@ object AutoSolver {
         fun dfs(k: Int, curDef: Int) {
             if (timedOut) return
             nodes++
-            if ((nodes and 255L) == 0L && (System.nanoTime() - start > limit || !isActive())) {
+            if ((nodes and 255L) == 0L && (System.nanoTime() > deadline || !isActive())) {
                 timedOut = true
                 return
             }
-            var slotsNow = charm
+            var slotsNow = charm + weapon
             for (q in 0 until k) slotsNow += chosen[q]!!.piece.slots
             val capMax = slotsNow + sufS[k]
             var lbSlots = 0
             for (i in 0 until n) {
                 val tot = cur[i] + sufV[k][i]
-                if (tot < needV[i] && tot + ratio[i] * capMax < needV[i] - 1e-9) return
+                if (tot < needV[i] && tot + ratioMax[i] * capMax < needV[i] - 1e-9) return
                 val missing = needV[i] - tot
-                if (missing > 0 && ratio[i] > 0.0) lbSlots = maxOf(lbSlots, Math.ceil(missing / ratio[i] - 1e-9).toInt())
+                if (missing > 0 && ratioMax[i] > 0.0) lbSlots = maxOf(lbSlots, Math.ceil(missing / ratioMax[i] - 1e-9).toInt())
             }
             // Cota superior de la puntuación: la mejor defensa posible menos las ranuras imprescindibles.
             val ub = (curDef + sufDef[k]) * W_DEF - lbSlots * W_SLOT
             if (cands.size >= POOL_K && ub <= cands.last().score) return
             if (k == 5) {
                 val def = IntArray(n) { i -> needV[i] - cur[i] }
-                val bins = IntArray(6) { b -> if (b < 5) chosen[b]!!.piece.slots else charm }
+                val bins = IntArray(BINS) { b -> if (b < 5) chosen[b]!!.piece.slots else if (b == 5) charm else weapon }
                 val key = keyOf(def, bins, 0, true)
                 val placed: IntArray? = if (key in leafMemo) {
                     leafMemo[key]
@@ -295,7 +380,7 @@ object AutoSolver {
                     var feasible = true
                     for (i in 0 until n) {
                         if (def[i] > 0) {
-                            if (ratio[i] <= 0.0) feasible = false else lb = maxOf(lb, Math.ceil(def[i] / ratio[i] - 1e-9).toInt())
+                            if (ratioMax[i] <= 0.0) feasible = false else lb = maxOf(lb, Math.ceil(def[i] / ratioMax[i] - 1e-9).toInt())
                         }
                     }
                     var r: IntArray? = null
@@ -326,20 +411,26 @@ object AutoSolver {
         }
         dfs(0, 0)
 
-        if (cands.isEmpty()) return AbOutcome(if (timedOut) AbStatus.TIMEOUT else AbStatus.IMPOSSIBLE, emptyList())
+        if (cands.isEmpty()) return PassResult(emptyList(), timedOut)
 
         // ---- Se construyen las soluciones completas y se reordenan con la sinergia ----
-        class Full(val cand: Cand, val sol: AbSolution, val score: Long)
         val fulls = cands.map { f ->
-            val decoLists = List(6) { ArrayList<AbDeco>() }
+            val decoLists = List(BINS) { ArrayList<AbDeco>() }
             var q = 0
             while (q < f.placed.size) {
                 decoLists[f.placed[q + 1]].add(decos[f.placed[q]].deco)
                 q += 2
             }
             val totals = HashMap<Long, Int>()
-            f.pieces.forEach { p -> p.piece.pts.forEach { (t, v) -> totals[t] = (totals[t] ?: 0) + v } }
-            decoLists.forEach { l -> l.forEach { d -> d.pts.forEach { (t, v) -> totals[t] = (totals[t] ?: 0) + v } } }
+            for ((t, v) in fixed) totals[t] = (totals[t] ?: 0) + v
+            f.pieces.forEachIndexed { s, p ->
+                val m = if (torso && s == CHEST) 2 else 1
+                p.piece.pts.forEach { (t, v) -> totals[t] = (totals[t] ?: 0) + v * (if (t == TORSO_UP_TREE) 1 else m) }
+            }
+            decoLists.forEachIndexed { b, l ->
+                val m = mul[b]
+                l.forEach { d -> d.pts.forEach { (t, v) -> totals[t] = (totals[t] ?: 0) + v * m } }
+            }
             var extra = 0
             var negative = 0
             for ((t, v) in totals) {
@@ -348,22 +439,10 @@ object AutoSolver {
             }
             val sol = AbSolution(
                 f.pieces.map { p -> p.piece }, decoLists, totals,
-                f.pieces.sumOf { p -> p.piece.def }, f.pieces.sumOf { p -> p.piece.maxDef },
+                f.pieces.sumOf { p -> p.piece.def }, f.pieces.sumOf { p -> p.piece.maxDef }, torso,
             )
-            Full(f, sol, f.score + extra * W_EXTRA - negative * W_NEG)
-        }.sortedByDescending { x -> x.score }
-
-        // Sets distintos entre sí: cada uno cambia al menos 2 piezas respecto a los ya elegidos.
-        val picked = ArrayList<Full>()
-        for (x in fulls) {
-            if (picked.size >= KEEP) break
-            val same = picked.any { y -> x.sol.pieces.indices.count { i -> x.sol.pieces[i].ref.id == y.sol.pieces[i].ref.id } >= 4 }
-            if (!same) picked.add(x)
+            Full(sol, f.score + extra * W_EXTRA - negative * W_NEG)
         }
-        for (x in fulls) {
-            if (picked.size >= KEEP) break
-            if (x !in picked) picked.add(x)
-        }
-        return AbOutcome(AbStatus.OK, picked.map { x -> x.sol }, !timedOut)
+        return PassResult(fulls, timedOut)
     }
 }

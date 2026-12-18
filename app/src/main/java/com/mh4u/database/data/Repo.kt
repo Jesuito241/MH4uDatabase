@@ -143,10 +143,13 @@ object Repo {
     ) { Comp(it.str(0), it.ref(1), it.getInt(6), it.str(7).let { k -> k == "1" || k.equals("true", true) }) }
 
     /** Materials of every piece of an armor family in one query (replaces one query per piece). */
-    fun familyComponents(familyId: Long): List<FamComp> = Db.query(
+    fun familyComponents(familyId: Long): List<FamComp> = familyComponents(listOf(familyId))
+
+    /** Igual que arriba para varias filas de familia a la vez (un set que la base reparte en varias filas). */
+    fun familyComponents(familyIds: List<Long>): List<FamComp> = Db.query(
         "SELECT c.created_item_id, c.type, ${ref()}, c.quantity, c.\"key\" FROM components c " +
             "JOIN items i ON i._id=c.component_item_id " +
-            "WHERE c.created_item_id IN (SELECT _id FROM armor WHERE family=?) ORDER BY c.type, c._id", familyId
+            "WHERE c.created_item_id IN (SELECT _id FROM armor WHERE family IN (${familyIds.joinToString(",")})) ORDER BY c.type, c._id"
     ) {
         FamComp(it.getLong(0), Comp(it.str(1), it.ref(2), it.getInt(7), it.str(8).let { k -> k == "1" || k.equals("true", true) }))
     }
@@ -187,8 +190,11 @@ object Repo {
     private const val SLOT_ORDER =
         "CASE a.slot WHEN 'Head' THEN 0 WHEN 'Body' THEN 1 WHEN 'Arms' THEN 2 WHEN 'Waist' THEN 3 ELSE 4 END"
 
-    fun familyPieces(familyId: Long): List<Piece> = Db.query(
-        "SELECT ${ref()}, $PIECE_COLS FROM armor a JOIN items i ON i._id=a._id WHERE a.family=? ORDER BY $SLOT_ORDER", familyId
+    fun familyPieces(familyId: Long): List<Piece> = familyPieces(listOf(familyId))
+
+    fun familyPieces(familyIds: List<Long>): List<Piece> = Db.query(
+        "SELECT ${ref()}, $PIECE_COLS FROM armor a JOIN items i ON i._id=a._id " +
+            "WHERE a.family IN (${familyIds.joinToString(",")}) ORDER BY $SLOT_ORDER"
     ) { it.piece() }
 
     fun piece(id: Long): Piece? = Db.query(

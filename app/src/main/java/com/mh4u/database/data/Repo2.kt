@@ -73,6 +73,10 @@ data class ArmorSetData(
 data class CardPiece(val ref: Ref, val slots: Int)
 data class SetCard(val family: Family, val pieces: List<CardPiece>, val def: Int, val maxDef: Int, val skills: List<SkillPts>)
 private class ArmorRow(val family: Long, val slot: String, val slots: Int, val def: Int, val maxDef: Int, val ref: Ref)
+/** Un set real de armadura: [main] es la fila que lo representa y [members] todas las filas de `armor_families` que lo forman. */
+private class ArmorGroup(val main: Family, val members: List<Long>)
+private class FamRow(val id: Long, val name: String, val rarity: Int, val rank: String)
+private class FamPiece(val family: Long, val slot: String, val hunter: Int, val enName: String)
 data class QuestFull(
     val id: Long, val name: String, val goal: String, val hub: String, val rank: String, val stars: Int,
     val location: String, val timeLimit: Int, val fee: Int, val reward: Int, val hrp: Int,
@@ -337,32 +341,86 @@ object Repo2 {
     // ---------- Armor set cards (expandable list) ----------
     private val slotKeys = listOf("Head", "Body", "Arms", "Waist", "Legs")
 
-    fun armorSetCards(rarity: Int, hunter: Int): List<SetCard> {
-        val fams = Repo.families(rarity, hunter)
+    private val slotRank = slotKeys.withIndex().associate { (i, k) -> k to i }
+    private val versionSuffixes = setOf("S", "U", "X", "Z", "EX")
+
+    /**
+     * Sets reales de una rareza. La base tiene dos defectos que se corrigen al leer:
+     *  1. TODAS las filas de `armor_families` vienen marcadas como "ambos tipos" (hunter_type = 2), así que cada set de espadachín salía
+     *     también en la pestaña de artillero y al revés. El tipo de cada set se saca ahora de sus piezas.
+     *  2. Algunos sets están repartidos en varias filas (p. ej. Kirin: cuerno, chaqueta, brazos y piernas en una y la cintura en otra).
+     *     Las filas incompletas (menos de 5 piezas) se unen si coinciden rango, tipo de cazador, nombre base del monstruo (primera palabra
+     *     del nombre en inglés) y sufijo de versión (S, U, X, Z, EX), y sus piezas no se pisan. Si hay choque de ranuras no se une nada.
+     */
+    private fun armorGroups(rarity: Int): List<ArmorGroup> {
+        val fams = Db.query(
+            "SELECT _id, ${Db.loc("name")}, rarity, rank FROM armor_families WHERE rarity=? ORDER BY _id", rarity,
+        ) { FamRow(it.getLong(0), it.str(1), it.getInt(2), it.str(3)) }
         if (fams.isEmpty()) return emptyList()
+        val ids = fams.joinToString(",") { f -> f.id.toString() }
+        val pieces = Db.query(
+            "SELECT a.family, a.slot, a.hunter_type, i.name FROM armor a JOIN items i ON i._id=a._id WHERE a.family IN ($ids)",
+        ) { FamPiece(it.getLong(0), it.str(1), it.getInt(2), it.str(3)) }.groupBy { p -> p.family }
+
+        fun hunterOf(f: FamRow): Int {
+            val types = pieces[f.id].orEmpty().map { p -> p.hunter }.toSet()
+            return if (types.size == 1) types.first() else 2
+        }
+        fun topSlot(f: FamRow): Int = pieces[f.id].orEmpty().minOfOrNull { p -> slotRank[p.slot] ?: 9 } ?: 9
+        fun group(members: List<FamRow>): ArmorGroup {
+            val main = members.sortedWith(compareBy<FamRow>({ f -> topSlot(f) }, { f -> f.id })).first()
+            return ArmorGroup(Family(main.id, main.name, main.rarity, hunterOf(main)), members.map { f -> f.id })
+        }
+
+        val result = ArrayList<ArmorGroup>()
+        val partial = LinkedHashMap<List<Any>, MutableList<FamRow>>()
+        for (f in fams) {
+            val ps = pieces[f.id].orEmpty()
+            if (ps.isEmpty()) continue
+            if (ps.size >= 5) { result.add(group(listOf(f))); continue }
+            val first = ps.sortedBy { p -> slotRank[p.slot] ?: 9 }.first()
+            val toks = first.enName.split(" ")
+            val key: List<Any> = listOf(f.rank, hunterOf(f), toks.first(), toks.drop(1).filter { t -> t in versionSuffixes })
+            partial.getOrPut(key) { ArrayList() }.add(f)
+        }
+        for ((_, list) in partial) {
+            val slots = list.flatMap { f -> pieces[f.id].orEmpty().map { p -> p.slot } }
+            val canMerge = list.size > 1 && slots.toSet().size == slots.size && slots.size <= 5
+            if (canMerge) result.add(group(list)) else list.forEach { f -> result.add(group(listOf(f))) }
+        }
+        return result
+    }
+
+    fun armorSetCards(rarity: Int, hunter: Int): List<SetCard> {
+        val groups = armorGroups(rarity).filter { g -> g.main.hunter == hunter || g.main.hunter == 2 }.sortedBy { g -> g.main.name }
+        if (groups.isEmpty()) return emptyList()
         val rows = Db.query(
             "SELECT a.family, a.slot, a.num_slots, a.defense, a.max_defense, ${Repo.ref()} FROM armor a JOIN items i ON i._id=a._id " +
-                "WHERE a.family IN (${fams.joinToString(",") { f -> f.id.toString() }})"
+                "WHERE a.family IN (${groups.flatMap { g -> g.members }.joinToString(",")})"
         ) { ArmorRow(it.getLong(0), it.str(1), it.getInt(2), it.getInt(3), it.getInt(4), it.ref(5)) }
         val skills = Repo.itemSkills(rows.map { r -> r.ref.id })
         // Group once instead of filtering the whole list for every family.
         val byFamily = rows.groupBy { r -> r.family }
-        return fams.map { f ->
-            val mine = byFamily[f.id].orEmpty()
+        return groups.map { g ->
+            val mine = g.members.flatMap { id -> byFamily[id].orEmpty() }
             val totals = mine.flatMap { r -> skills[r.ref.id].orEmpty() }.groupBy { s -> s.treeId }
                 .map { (t, l) -> SkillPts(t, l.first().name, l.sumOf { s -> s.pts }) }
                 .filter { s -> s.pts != 0 }.sortedByDescending { s -> s.pts }
             val pieces = slotKeys.mapNotNull { k -> mine.firstOrNull { r -> r.slot == k } }.map { r -> CardPiece(r.ref, r.slots) }
-            SetCard(f, pieces, mine.sumOf { r -> r.def }, mine.sumOf { r -> r.maxDef }, totals)
+            SetCard(g.main, pieces, mine.sumOf { r -> r.def }, mine.sumOf { r -> r.maxDef }, totals)
         }
     }
 
     /** Everything the armor set screen needs, loaded once (pieces are read a single time). */
     fun armorSetData(familyId: Long): ArmorSetData? {
-        val fam = Repo.family(familyId) ?: return null
-        val pieces = Repo.familyPieces(familyId)
+        val fam0 = Repo.family(familyId) ?: return null
+        // Cualquier fila del set (por ejemplo la de una pieza suelta) abre el set completo.
+        val group = armorGroups(fam0.rarity).firstOrNull { g -> familyId in g.members }
+        val members = group?.members ?: listOf(familyId)
+        val fam = group?.main ?: fam0
+        val pieces = Repo.familyPieces(members)
         val skills = Repo.itemSkills(pieces.map { p -> p.ref.id })
-        val comps = Repo.familyComponents(familyId)
+        val comps = Repo.familyComponents(members)
         val byPiece = comps.groupBy({ c -> c.pieceId }, { c -> c.comp })
         val mats = comps.map { c -> c.comp }.groupBy { c -> c.item.id }
             .map { (_, l) -> SetMaterial(l.first().item, l.sumOf { c -> c.qty }, l.any { c -> c.key }) }

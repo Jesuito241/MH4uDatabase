@@ -59,6 +59,7 @@ import com.mh4u.database.data.Piece
 import com.mh4u.database.data.Ref
 import com.mh4u.database.data.Repo
 import com.mh4u.database.data.Repo2
+import com.mh4u.database.data.TORSO_UP_TREE
 import com.mh4u.database.data.SkillReq
 import com.mh4u.database.data.UserDb
 import com.mh4u.database.data.Weapon
@@ -310,6 +311,8 @@ private class AsbView(
     /** Bono de las habilidades fijas del set (Ataque, Ojo crítico, Filo de cuchilla) y raw resultante (1.5.6). */
     val bonus: SkillBonus,
     val raw: RawCalc.SetRaw?,
+    /** Torso+ activo: los puntos de la pieza de pecho y de sus joyas ya están contados dos veces en [skills]. */
+    val torso: Boolean = false,
 )
 
 /** Habilidad activa para unos puntos dados (positivos o negativos); null si no llega a ningún nivel. */
@@ -355,21 +358,28 @@ private fun loadAsb(id: Long): AsbView? {
     // Puntos de habilidad = piezas + joyas (una vez por cada joya engastada) + amuleto personalizado.
     val names = HashMap<Long, String>()
     val totals = LinkedHashMap<Long, Int>()
-    fun add(tree: Long, name: String, pts: Int) {
+    // Puntos de la pieza de pecho y de sus joyas (sin contar el propio Torso+): con Torso+ activo cuentan una segunda vez.
+    val chestExtra = LinkedHashMap<Long, Int>()
+    fun add(tree: Long, name: String, pts: Int, chest: Boolean = false) {
         names[tree] = name
         totals[tree] = (totals[tree] ?: 0) + pts
+        if (chest && tree != TORSO_UP_TREE) chestExtra[tree] = (chestExtra[tree] ?: 0) + pts
     }
-    for (pid in pieceIds) perItem[pid]?.forEach { s -> add(s.treeId, s.name, s.pts) }
+    val chestPid = set.pieces.getOrNull(1) ?: 0L
+    for (pid in pieceIds) perItem[pid]?.forEach { s -> add(s.treeId, s.name, s.pts, pid == chestPid) }
     weapon?.let { w -> perItem[w.ref.id]?.forEach { s -> add(s.treeId, s.name, s.pts) } }
-    for (d in allDecos) perItem[d.ref.id]?.forEach { s -> add(s.treeId, s.name, s.pts) }
+    for ((slot, list) in decos) for (d in list) perItem[d.ref.id]?.forEach { s -> add(s.treeId, s.name, s.pts, slot == 1) }
     val charmSkills = listOf(charm.skill1 to charm.pts1, charm.skill2 to charm.pts2).filter { (t, p) -> t > 0 && p != 0 }
     for ((t, p) in charmSkills) add(t, Repo.skillTreeName(t), p)
     // Habilidades de las armaduras personalizadas.
     for (a in customArmors.values) {
         listOf(a.skill1 to a.pts1, a.skill2 to a.pts2, a.skill3 to a.pts3)
             .filter { (t, p) -> t > 0 && p != 0 }
-            .forEach { (t, p) -> add(t, Repo.skillTreeName(t), p) }
+            .forEach { (t, p) -> add(t, Repo.skillTreeName(t), p, -a.id == chestPid) }
     }
+    // Torso+ (se activa con 1 punto): la pieza de pecho y las joyas engastadas en ella puntúan el doble, como en el juego.
+    val torsoOn = (totals[TORSO_UP_TREE] ?: 0) >= 1
+    if (torsoOn) for ((t, p) in chestExtra) add(t, names[t].orEmpty(), p)
 
     val nonZero = totals.filter { (_, p) -> p != 0 }
     val reqs = Repo2.skillReqs(nonZero.keys.toList())
@@ -379,7 +389,7 @@ private fun loadAsb(id: Long): AsbView? {
     // Raw "volátil": cambia con las habilidades fijas del set (p. ej. Ataque +1 suma 10 de raw).
     val bonus = skillBonusOf(nonZero)
     val raw = weapon?.let { w -> RawCalc.forSet(w.wtype, w.attack, w.affinity, w.sharp, bonus) }
-    return AsbView(set, set.pieces.map { pid -> pcs[pid] }, weapon, skills, decos, charm, charmText, bonus, raw)
+    return AsbView(set, set.pieces.map { pid -> pcs[pid] }, weapon, skills, decos, charm, charmText, bonus, raw, torsoOn)
 }
 
 /** Indicador compacto: cada círculo representa una ranura; se rellena según las ranuras ocupadas por las joyas. */
@@ -701,6 +711,14 @@ fun AsbDetailScreen(
                 }
                 item(key = "h_skills") { Header(tr("Habilidades", "Skills")) }
                 if (v.skills.isEmpty()) item(key = "no_skills") { Note(tr("Elige piezas para ver las habilidades.", "Pick pieces to see skills.")) }
+                if (v.torso) item(key = "torso_note") {
+                    Note(
+                        tr(
+                            "Torso+ activo: los puntos de la pieza de pecho y de sus joyas cuentan doble (ya incluidos abajo).",
+                            "Torso Up active: the chest piece's points and its jewels' points count double (already included below).",
+                        ),
+                    )
+                }
                 items(v.skills, key = { s -> "sk_" + s.name }) { s ->
                     ListRow(
                         s.name,
